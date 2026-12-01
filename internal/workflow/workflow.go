@@ -125,6 +125,9 @@ func (w *Workflow) runAutomatic(ctx context.Context) error {
 
 // runInteractive executes the interactive TUI workflow
 func (w *Workflow) runInteractive(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
 	col := w.deps.GetCollector()
 	promptBuilder := w.deps.GetPromptBuilder(w.config.Language)
 	client := w.deps.GetClient()
@@ -153,7 +156,8 @@ func (w *Workflow) runInteractive(ctx context.Context) error {
 		prConfig,
 	)
 
-	finalModel, err := tea.NewProgram(mainModel).Run()
+	// The CLI context carries signals to the model so it can wait for Git.
+	finalModel, err := tea.NewProgram(mainModel, tea.WithoutSignalHandler()).Run()
 	if err != nil {
 		return errors.Wrap(errors.ErrTypeUnknown, "failed to run TUI", err)
 	}

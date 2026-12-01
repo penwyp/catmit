@@ -43,7 +43,11 @@ type CommitWorkflowModel struct {
 	// Template related
 	useTemplate    bool
 	rawLLMResponse string // Store raw LLM response for preview
+
+	cancelCommit context.CancelFunc
 }
+
+type commitWorkflowCanceledMsg struct{ err error }
 
 // NewCommitWorkflowModel creates a new commit workflow model
 func NewCommitWorkflowModel(
@@ -89,26 +93,44 @@ func NewCommitWorkflowModel(
 
 // Init starts the first phase
 func (m *CommitWorkflowModel) Init() tea.Cmd {
-	return tea.Batch(m.spinner.Tick, collectCmd(m.collector, m.ctx))
+	ctx := m.ctx
+	var waitForCancel tea.Cmd
+	if ctx.Done() != nil {
+		waitForCancel = func() tea.Msg {
+			<-ctx.Done()
+			return commitWorkflowCanceledMsg{err: ctx.Err()}
+		}
+	}
+	return tea.Batch(m.spinner.Tick, collectCmd(m.collector, ctx), waitForCancel)
 }
 
 // HandleGlobalKeys handles global keyboard shortcuts with commit-specific behavior
 func (m *CommitWorkflowModel) HandleGlobalKeys(msg tea.KeyMsg) (bool, tea.Cmd) {
 	if msg.String() == "ctrl+c" {
-		m.err = context.Canceled
-		// Set review decision for phases where it's relevant
-		if m.phase == WorkflowPhaseReview || m.phase == WorkflowPhasePRPreview {
-			m.reviewDecision = DecisionCancel
-		}
-		m.done = true
-		return true, tea.Quit
+		return true, m.cancelWorkflow(context.Canceled)
 	}
 	return false, nil
+}
+
+func (m *CommitWorkflowModel) cancelWorkflow(err error) tea.Cmd {
+	m.err = err
+	if m.cancelCommit != nil {
+		m.cancelCommit()
+		return nil // Wait for commitDoneMsg before leaving the terminal UI.
+	}
+	if m.phase == WorkflowPhaseReview || m.phase == WorkflowPhasePRPreview {
+		m.reviewDecision = DecisionCancel
+	}
+	m.done = true
+	return tea.Quit
 }
 
 // Update handles messages
 func (m *CommitWorkflowModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case commitWorkflowCanceledMsg:
+		return m, m.cancelWorkflow(msg.err)
+
 	case tea.WindowSizeMsg:
 		m.HandleWindowSize(msg)
 		return m, nil
@@ -154,8 +176,14 @@ func (m *CommitWorkflowModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	// Commit phase message handling
 	case commitDoneMsg:
-		if msg.err != nil {
+		m.cancelCommit = nil
+		if m.err == nil {
+			m.err = m.ctx.Err()
+		}
+		if m.err == nil {
 			m.err = msg.err
+		}
+		if m.err != nil {
 			m.done = true
 			return m, tea.Quit
 		}
@@ -207,10 +235,16 @@ func (m *CommitWorkflowModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 
 	case delayedPushMsg:
+		if m.done || m.ctx.Err() != nil {
+			return m, nil
+		}
 		m.commitStage = CommitStagePushing
 		return m, m.startPush()
 
 	case delayedCreatePRMsg:
+		if m.done || m.ctx.Err() != nil {
+			return m, nil
+		}
 		m.commitStage = CommitStageCreatingPR
 		return m, m.startCreatePR()
 
@@ -243,6 +277,9 @@ func (m *CommitWorkflowModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		})
 
 	case startCommitPhaseMsg:
+		if m.done || m.phase == WorkflowPhaseCommit {
+			return m, nil
+		}
 		m.phase = WorkflowPhaseCommit
 		m.commitStage = CommitStageCommitting
 		return m, m.startCommit()
@@ -389,7 +426,14 @@ func (m *CommitWorkflowModel) renderCommitContent() string {
 	// Show status based on commit stage
 	switch m.commitStage {
 	case CommitStageInit, CommitStageCommitting:
-		content.WriteString(m.spinner.View() + " " + progressStyle.Render("Committing changes..."))
+		status := "Committing changes..."
+		if m.err != nil {
+			status = "Canceling commit..."
+			if m.done {
+				status = "Canceled"
+			}
+		}
+		content.WriteString(m.spinner.View() + " " + progressStyle.Render(status))
 	case CommitStageCommitted:
 		content.WriteString("✓ " + successStyle.Render("Committed successfully"))
 		if m.enablePush {
@@ -585,14 +629,21 @@ func (m *CommitWorkflowModel) preparePRPreview() tea.Cmd {
 // Commit operations
 
 func (m *CommitWorkflowModel) startCommit() tea.Cmd {
+	ctx, cancel := context.WithCancel(m.ctx)
+	m.cancelCommit = cancel
+	message := m.message
 	return func() tea.Msg {
+		defer cancel()
 		// Stage all changes if stageAll is enabled
 		if m.stageAll {
-			if err := m.committer.StageAll(m.ctx); err != nil {
+			if err := m.committer.StageAll(ctx); err != nil {
 				return commitDoneMsg{err: errors.Wrap(errors.ErrTypeGit, "staging failed", err)}
 			}
 		}
-		err := m.committer.Commit(m.ctx, m.message)
+		if err := ctx.Err(); err != nil {
+			return commitDoneMsg{err: err}
+		}
+		err := m.committer.Commit(ctx, message)
 		return commitDoneMsg{err: err}
 	}
 }

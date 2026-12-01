@@ -182,7 +182,7 @@ func (d *defaultCommitter) Commit(ctx context.Context, message string) error {
 	// Save message and context for potential PR creation
 	d.ctx = ctx
 	d.message = message
-	cmd := exec.CommandContext(ctx, "git", "commit", "-m", message)
+	cmd := git.CommandContext(ctx, "commit", "-m", message)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	return cmd.Run()
@@ -232,7 +232,7 @@ func (d *defaultCommitter) LastPushMRLinks() []git.MRLink {
 }
 
 func (d *defaultCommitter) StageAll(ctx context.Context) error {
-	cmd := exec.CommandContext(ctx, "git", "add", "-A")
+	cmd := git.CommandContext(ctx, "add", "-A")
 	return cmd.Run()
 }
 

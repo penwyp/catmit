@@ -4,9 +4,26 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"runtime"
+	"syscall"
+	"time"
 
 	"go.uber.org/zap"
 )
+
+// CommandContext gives Git time to roll back its lock files when interrupted.
+func CommandContext(ctx context.Context, args ...string) *exec.Cmd {
+	// Background diff and status only need to read the index.
+	if len(args) > 0 && (args[0] == "diff" || args[0] == "status") {
+		args = append([]string{"--no-optional-locks"}, args...)
+	}
+	cmd := exec.CommandContext(ctx, "git", args...)
+	if runtime.GOOS != "windows" {
+		cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+	}
+	cmd.WaitDelay = 2 * time.Second
+	return cmd
+}
 
 // realRunner executes system commands
 type realRunner struct {
@@ -23,7 +40,12 @@ func NewRunnerWithLogger(debug bool, logger *zap.Logger) Runner {
 }
 
 func (r *realRunner) Run(ctx context.Context, name string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, name, args...)
+	var cmd *exec.Cmd
+	if name == "git" {
+		cmd = CommandContext(ctx, args...)
+	} else {
+		cmd = exec.CommandContext(ctx, name, args...)
+	}
 	if r.debug && r.logger != nil {
 		r.logger.Debug("Running command",
 			zap.String("command", name),
