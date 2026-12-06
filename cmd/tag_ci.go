@@ -110,6 +110,7 @@ func newTagCICommand() *cobra.Command {
 	flags.StringVar(&options.Version.Pre, "pre", "", "预发布通道，未指定时使用 dev")
 	flags.BoolVar(&options.Version.Release, "release", false, "生成正式版本，不附加预发布后缀")
 	flags.BoolVar(&options.Version.NoTimestamp, "notimestamp", false, "去掉预发布时间戳，保留递增序号")
+	flags.BoolVar(&options.Version.LongTimestamp, "long-timestamp", false, "预发布时间戳保留秒和时区标记")
 	flags.StringVar(&options.Version.Timezone, "timezone", "Asia/Shanghai", "历史版本与时间戳来源共用的时区")
 	cmd.InitDefaultHelpFlag()
 	cmd.Flags().Lookup("help").Usage = "显示帮助"

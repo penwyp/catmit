@@ -18,14 +18,14 @@ func ValidateChannel(channel string) error {
 }
 
 // NextPrerelease always increments the channel counter. The optional timestamp
-// follows the counter as date and time prerelease identifiers without Docker's invalid '+' separator.
-func NextPrerelease(base Version, channel string, noTimestamp bool, tags []string, now time.Time) (Version, error) {
+// follows the counter without Docker's invalid '+' separator.
+func NextPrerelease(base Version, channel string, timestamp string, tags []string) (Version, error) {
 	if err := ValidateChannel(channel); err != nil {
 		return Version{}, err
 	}
 	var counter uint64
 	for _, name := range tags {
-		version, err := ParseVersion(name)
+		version, err := ParseHistoricalTag(name)
 		if err != nil || version.Core().Compare(base.Core()) != 0 {
 			continue
 		}
@@ -43,15 +43,19 @@ func NextPrerelease(base Version, channel string, noTimestamp bool, tags []strin
 	}
 	next := base.Core()
 	next.Prerelease = fmt.Sprintf("%s.%d", channel, counter+1)
-	if !noTimestamp {
-		next.Prerelease += "." + FormatTimestamp(now)
+	if timestamp != "" {
+		next.Prerelease += "." + timestamp
 	}
 	return next, nil
 }
 
-// FormatTimestamp uses only SemVer-safe characters. Fractional-hour offsets
+// FormatTimestamp defaults to one numeric identifier to preserve leading zeros
+// in the time of day. In long format, fractional-hour offsets
 // use hyphens, for example UTC5-30 (India) or UTC-3-30 (Newfoundland).
-func FormatTimestamp(now time.Time) string {
+func FormatTimestamp(now time.Time, long bool) string {
+	if !long {
+		return now.Format("200601021504")
+	}
 	_, offset := now.Zone()
 	suffix := "Z"
 	if offset != 0 {

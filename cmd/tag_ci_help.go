@@ -43,7 +43,7 @@ func renderTagCIHelp(cmd *cobra.Command, _ []string) {
 	}{
 		{"版本与代码选项", []string{"version-order", "version-env", "provider", "checkout"}},
 		{"运行选项", []string{"remote", "timeout", "timezone", "debug", "help"}},
-		{"历史计算选项（仅影响 history）", []string{"bump", "initial", "pre", "release", "notimestamp"}},
+		{"历史计算选项（仅影响 history）", []string{"bump", "initial", "pre", "release", "notimestamp", "long-timestamp"}},
 	} {
 		write("\n" + group.title)
 		for _, name := range group.names {

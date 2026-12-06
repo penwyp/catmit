@@ -373,7 +373,7 @@ $ catmit squash-history
 `catmit tag` 只给已提交代码创建并推送 annotated tag，全程不调用 LLM，也不读取项目配置文件或 LLM 配置。不需要 API Key；实际打 tag 时工作区必须干净，不会自动暂存或提交。
 
 ```bash
-# 默认 dev 预发布，带东八区时间：v1.2.4-dev.1.20261105.153000UTC8
+# 默认 dev 预发布，带东八区时间：v1.2.4-dev.1.202611051530
 catmit tag
 
 # 帮助包含完整说明、时区和递增规则
@@ -384,6 +384,9 @@ catmit tag --dry-run
 
 # 只输出一行版本号，便于注入流水线变量，不创建或推送 tag
 version="$(catmit tag --print)"
+
+# 使用带秒和时区标记的长格式
+catmit tag --long-timestamp
 
 # 不带时间戳，仍递增预发布序号：v1.2.4-dev.2
 catmit tag --notimestamp
@@ -419,8 +422,8 @@ catmit tag --remote upstream --yes
 
 **时间与参数：**
 
-- `--timezone` 默认 `Asia/Shanghai`，示例 `20261105.153000UTC8`；同一时刻在 `UTC` 为 `20261105.073000Z`，在 `Asia/Tokyo` 为 `20261105.163000UTC9`。
-- 支持 IANA 时区和夏令时；半小时／四十五分钟偏移用 `UTC5-30`、`UTC5-45`、`UTC-3-30` 等不含冒号的格式。时间在预览计划生成时固定，确认后不会重算。
+- 默认时间戳使用 `YYYYMMDDHHmm`，精确到分钟，省略时区标记。`--timezone` 默认 `Asia/Shanghai`，支持 IANA 时区和夏令时。同一时刻在上海为 `202611051530`，在 UTC 为 `202611050730`。时间在预览计划生成时固定。
+- `--long-timestamp` 保留秒和时区标记，例如 `20261105.153000UTC8` 或 `20261105.073000Z`。半小时或四十五分钟偏移用 `UTC5-30`、`UTC5-45`、`UTC-3-30` 等格式。该参数与 `--notimestamp`、`--release`、`--tag` 互斥。
 - 显式 `--timezone` 与 `--notimestamp` 冲突；正式版不带时间，因此 `--release` 与显式 `--timezone` 冲突。
 - `--pre`、`--release`、`--tag` 互斥。`--tag` 也不能与 `--bump`、`--initial`、`--notimestamp`、`--timezone` 混用。
 - 所有行为只通过命令行参数控制。原 `tag [SEED_TEXT]`、`--seed`、`--lang`、`--stage-all` 已移除；请先自行完成提交。
@@ -428,7 +431,7 @@ catmit tag --remote upstream --yes
 
 **流水线仅计算版本：** `--print` 成功时 stdout 只有版本号及换行，错误和 `--debug` 日志进入 stderr，失败返回非零退出码。它不会确认、提交、创建或推送 tag，允许 detached HEAD 和脏工作区，只根据已提交的历史计算。它跳过发布专用的新提交和 tag 占用检查，不会因为另一条分支已发布同一核心版本而中止。每次计算仍查询一次远程 tag，优先在本地解析远程返回的确切提交 ID，仅在对象缺失时获取对象，不创建本地 tag；浅克隆需先执行 `git fetch --unshallow --no-tags origin`。它与 `--dry-run` 互斥，其他版本／时区参数照常使用。
 
-只输出不会保留版本或推进序号，因此重复运行可能产生同一版本（尤其是同秒运行或使用 `--notimestamp`）。`--print` 遇到非规范提交时，会根据能识别出的提交递增，无法识别时静默回退为 patch；可用 `--bump` 覆盖。即使 HEAD 已是最新正式版本，`--print` 也能计算下一版本，默认递增 patch；仅实际打 tag 时要求正式版本后有新提交。
+只输出不会保留版本或推进序号，因此重复运行可能产生同一版本（尤其是默认格式下同一分钟内运行或使用 `--notimestamp`）。`--print` 遇到非规范提交时，会根据能识别出的提交递增，无法识别时静默回退为 patch；可用 `--bump` 覆盖。即使 HEAD 已是最新正式版本，`--print` 也能计算下一版本，默认递增 patch；仅实际打 tag 时要求正式版本后有新提交。
 
 例如 catmit 源码位于蓝盾 `${{ci.workspace}}/catmit`，业务仓库位于 `${{ci.workspace}}/${{REPO_DIR}}`，可使用以下 Shell 步骤。先确定并导出版本，再执行构建，让 `build.sh` 也能读取版本。已有 `ZHIYAN_PKG_VERSION` 会保留：
 
@@ -507,7 +510,7 @@ catmit tag ci --provider bk-ci \
 
 触发类型统一兜底为 `manual`，包括本地执行未注入变量的情况。触发方式与版本来源独立：手动触发也可以使用上游变量、历史计算或时间戳。
 
-只有尝试 `history` 时才要求完整历史，浅克隆会自动补全；远程操作受 `--timeout`（默认每次 30 秒）限制，远程由 `--remote` 指定（默认 `origin`）。`--bump`、`--initial`、`--pre`、`--release`、`--notimestamp` 仅影响 `history`；`--timezone` 同时影响历史版本和时间戳来源。显式 `--pre` 与 `--release` 互斥。
+只有尝试 `history` 时才要求完整历史，浅克隆会自动补全；远程操作受 `--timeout`（默认每次 30 秒）限制，远程由 `--remote` 指定（默认 `origin`）。`--bump`、`--initial`、`--pre`、`--release`、`--notimestamp`、`--long-timestamp` 仅影响 `history`；`--timezone` 同时影响历史版本和时间戳来源。显式 `--pre` 与 `--release` 互斥。
 
 **同一步准备并构建：**
 

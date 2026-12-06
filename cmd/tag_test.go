@@ -21,7 +21,7 @@ func TestTagCommandHelp(t *testing.T) {
 	cmd.SetErr(&out)
 	cmd.SetArgs([]string{"--help"})
 	require.NoError(t, cmd.Execute())
-	for _, text := range []string{"--print", "--notimestamp", "--timezone", "--release", "--pre", "--help", "Increment rules:", "Asia/Shanghai", "UTC8", "No LLM", "same tested commit", "counter", "No project configuration"} {
+	for _, text := range []string{"--print", "--notimestamp", "--long-timestamp", "--timezone", "--release", "--pre", "--help", "Increment rules:", "Asia/Shanghai", "UTC8", "No LLM", "same tested commit", "counter", "No project configuration"} {
 		assert.Contains(t, out.String(), text)
 	}
 	for _, removed := range []string{"seed", "lang", "stage-all", "timestamp", "config"} {
@@ -33,7 +33,8 @@ func TestTagCommandInvalidFlags(t *testing.T) {
 	for _, args := range [][]string{
 		{"--release", "--pre"}, {"--pre", "bad.channel"},
 		{"--timezone", "UTC", "--notimestamp"}, {"--timezone", "Unknown/Zone"},
-		{"--timezone", "Local"}, {"--timezone="}, {"--release", "--timezone", "UTC"},
+		{"--long-timestamp", "--notimestamp"}, {"--long-timestamp", "--release"},
+		{"--long-timestamp", "--tag", "v1.0.0"}, {"--timezone", "Local"}, {"--timezone="}, {"--release", "--timezone", "UTC"},
 		{"--tag", "v1.0.0", "--pre"}, {"--tag", "v1.0.0", "--bump", "auto"},
 		{"--tag", "v1.0.0", "--initial", "v0.1.0"}, {"--tag", "v1.0.0", "--notimestamp"},
 		{"--tag", "v1.0.0", "--timezone", "UTC"}, {"--initial", "v1.0.0-rc.1"},
@@ -112,7 +113,7 @@ func TestTagCommandUsesOnlyCLIWithoutLLM(t *testing.T) {
 			require.NoError(t, cmd.Execute())
 			assert.Contains(t, out.String(), tt.want)
 			if len(tt.args) == 1 {
-				assert.Contains(t, out.String(), "UTC8")
+				assert.Regexp(t, `Next tag: v0\.1\.0-dev\.1\.[0-9]{12}\n`, out.String())
 			}
 		})
 	}
@@ -164,13 +165,13 @@ func TestTagPrintOutputContract(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"--print"}, `^v0\.1\.0-dev\.1\.[0-9]{8}\.[0-9]{6}UTC8\n$`},
+		{[]string{"--print"}, `^v0\.1\.0-dev\.1\.[0-9]{12}\n$`},
 		{[]string{"--print", "--notimestamp", "--yes"}, `^v0\.1\.0-dev\.1\n$`},
-		{[]string{"--print", "--pre", "rc"}, `^v0\.1\.0-rc\.1\.[0-9]{8}\.[0-9]{6}UTC8\n$`},
-		{[]string{"--print", "--timezone", "Asia/Kolkata"}, `^v0\.1\.0-dev\.1\.[0-9]{8}\.[0-9]{6}UTC5-30\n$`},
+		{[]string{"--print", "--pre", "rc"}, `^v0\.1\.0-rc\.1\.[0-9]{12}\n$`},
+		{[]string{"--print", "--long-timestamp", "--timezone", "Asia/Kolkata"}, `^v0\.1\.0-dev\.1\.[0-9]{8}\.[0-9]{6}UTC5-30\n$`},
 		{[]string{"--print", "--pre", "rc", "--notimestamp"}, `^v0\.1\.0-rc\.1\n$`},
 		{[]string{"--print", "--release"}, `^v0\.1\.0\n$`},
-		{[]string{"--print", "--timezone", "UTC", "--debug"}, `^v0\.1\.0-dev\.1\.[0-9]{8}\.[0-9]{6}Z\n$`},
+		{[]string{"--print", "--timezone", "UTC", "--debug"}, `^v0\.1\.0-dev\.1\.[0-9]{12}\n$`},
 	} {
 		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
 			cmd := newTagCommand()

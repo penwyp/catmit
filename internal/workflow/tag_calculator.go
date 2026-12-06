@@ -142,7 +142,11 @@ func (w *tagCalculator) nextVersion(history tagHistory, remoteTags []string, bum
 	if err != nil {
 		return tagging.Version{}, errors.Wrap(errors.ErrTypeConfig, "invalid timezone", err)
 	}
-	next, err := tagging.NextPrerelease(base, channel, w.options.NoTimestamp, remoteTags, w.now().In(location))
+	var timestamp string
+	if !w.options.NoTimestamp {
+		timestamp = tagging.FormatTimestamp(w.now().In(location), w.options.LongTimestamp)
+	}
+	next, err := tagging.NextPrerelease(base, channel, timestamp, remoteTags)
 	if err != nil {
 		return tagging.Version{}, errors.Wrap(errors.ErrTypeValidation, "cannot calculate prerelease", err)
 	}

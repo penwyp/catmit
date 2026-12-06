@@ -330,7 +330,7 @@ func conflictingTag(tags []string, tagName string) string {
 	}
 	candidateParts := strings.Split(candidate.Prerelease, ".")
 	for _, tag := range tags {
-		version, err := tagging.ParseVersion(tag)
+		version, err := tagging.ParseHistoricalTag(tag)
 		if err != nil {
 			continue
 		}

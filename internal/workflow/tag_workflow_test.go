@@ -157,7 +157,7 @@ func TestTagWorkflowPlanAutoMinor(t *testing.T) {
 	assert.Equal(t, "main", plan.Branch)
 	assert.False(t, plan.PushBranch)
 	assert.Equal(t, "v1.2.3", plan.LatestTag)
-	assert.Equal(t, "v1.3.0-dev.1.20261105.153000UTC8", plan.NextTag)
+	assert.Equal(t, "v1.3.0-dev.1.202611051530", plan.NextTag)
 }
 
 func TestTagWorkflowPlanRejectsBehindBranch(t *testing.T) {
@@ -472,7 +472,7 @@ func TestTagWorkflowExplicitBumpOverridesFallback(t *testing.T) {
 	wf.options.Bump = "minor"
 	plan, err := wf.Plan(context.Background())
 	require.NoError(t, err)
-	assert.Equal(t, "v1.3.0-dev.1.20261105.153000UTC8", plan.NextTag)
+	assert.Equal(t, "v1.3.0-dev.1.202611051530", plan.NextTag)
 }
 
 func TestTagWorkflowPublishesNonConventionalCommits(t *testing.T) {
@@ -499,7 +499,7 @@ func TestTagWorkflowPublishesNonConventionalCommits(t *testing.T) {
 				wf.options.DryRun = mode == "dry-run"
 				want := tt.want
 				if !wf.options.Release {
-					want += "-dev.1.20261105.153000UTC8"
+					want += "-dev.1.202611051530"
 				}
 
 				require.NoError(t, wf.Run(context.Background()))
@@ -541,7 +541,7 @@ func TestTagWorkflowDryRunAndTimestampStayFixed(t *testing.T) {
 	wf.options.Timezone = "Asia/Tokyo"
 	wf.options.DryRun = true
 	require.NoError(t, wf.Run(context.Background()))
-	assert.Contains(t, out.String(), "v1.2.4-dev.1.20261105.163000UTC9")
+	assert.Contains(t, out.String(), "v1.2.4-dev.1.202611051630")
 	assert.NotContains(t, strings.Join(manager.Calls(), ","), "create-tag:")
 	plan, err := wf.Plan(context.Background())
 	require.NoError(t, err)
@@ -553,7 +553,7 @@ func TestTagWorkflowDryRunAndTimestampStayFixed(t *testing.T) {
 func TestTagWorkflowRejectsConcurrentSemanticRelease(t *testing.T) {
 	for _, remoteTag := range []string{
 		"1.2.4-dev.1.20261105.153000UTC8", "v1.2.4-dev.1.20261104.153000UTC8",
-		"v1.2.4-dev.1.20261106.153000UTC8", "v1.2.4-dev.1", "v1.2.4-dev.2", "v1.2.4",
+		"v1.2.4-dev.1.20261106.153000UTC8", "v1.2.4-dev.1.20261205.0145", "v1.2.4-dev.1", "v1.2.4-dev.2", "v1.2.4",
 	} {
 		t.Run(remoteTag, func(t *testing.T) {
 			manager := &fakeTagManager{branch: "main", head: "abc123", remoteTags: []string{"v1.2.3"}, commitMessages: []string{"fix: bug"}}

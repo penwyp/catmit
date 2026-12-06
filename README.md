@@ -151,7 +151,7 @@ $ catmit squash-history
 `catmit tag` creates and pushes annotated tags for committed code using only Git. It never calls an LLM, reads project/LLM configuration, stages files, or creates commits. No API key is required; the worktree must be clean when publishing.
 
 ```bash
-# Default dev prerelease, UTC+8: v1.2.4-dev.1.20261105.153000UTC8
+# Default dev prerelease, UTC+8: v1.2.4-dev.1.202611051530
 catmit tag
 
 # Full usage, timezone and increment rules
@@ -162,6 +162,9 @@ catmit tag --dry-run
 
 # Capture only the next version, without creating or pushing a tag
 version="$(catmit tag --print)"
+
+# Include seconds and the timezone marker
+catmit tag --long-timestamp
 
 # Counter-only prerelease: v1.2.4-dev.2
 catmit tag --notimestamp
@@ -195,8 +198,8 @@ catmit tag --remote upstream --yes
 
 **Timezones and flags:**
 
-- `--timezone` defaults to `Asia/Shanghai`: `20261105.153000UTC8`. The same instant is `20261105.073000Z` in `UTC` or `20261105.163000UTC9` in `Asia/Tokyo`.
-- IANA daylight-saving offsets are honored. Fractional offsets use SemVer-safe forms such as `UTC5-30`, `UTC5-45` and `UTC-3-30`. The timestamp is fixed when the plan is created.
+- The default timestamp uses `YYYYMMDDHHmm` in `--timezone` (default `Asia/Shanghai`). The same instant is `202611051530` in Shanghai and `202611050730` in UTC. IANA daylight-saving offsets are honored. The timestamp is fixed when the plan is created.
+- `--long-timestamp` includes seconds and the timezone marker, for example `20261105.153000UTC8` or `20261105.073000Z`. Fractional offsets use forms such as `UTC5-30`, `UTC5-45` and `UTC-3-30`. This flag conflicts with `--notimestamp`, `--release` and `--tag`.
 - Explicit `--timezone` conflicts with `--notimestamp` and `--release` (stable releases have no timestamps).
 - `--pre`, `--release` and `--tag` are mutually exclusive. `--tag` also conflicts with `--bump`, `--initial`, `--notimestamp` and `--timezone`.
 - Behavior is controlled exclusively by CLI flags. The previous `tag [SEED_TEXT]`, `--seed`, `--lang` and `--stage-all` have been removed; commit your changes first.
@@ -204,7 +207,7 @@ catmit tag --remote upstream --yes
 
 **Pipeline output:** `--print` writes exactly one version and a newline to stdout. Errors and `--debug` diagnostics go to stderr; failures exit nonzero. It never prompts, commits, creates tags or pushes. Detached HEAD and dirty worktrees are allowed; only committed history is considered. Publishing-only new-commit and tag-availability checks are skipped, including stable versions already published from other branches. Remote tags are queried once per calculation; their exact commit IDs are resolved locally when available, fetching only missing objects without creating local tags. Shallow clones must first fetch full history, e.g. `git fetch --unshallow --no-tags origin`. `--print` conflicts with `--dry-run` and otherwise accepts the same version/timezone flags.
 
-Printing neither reserves a version nor advances its counter, so repeated calls can produce the same version, especially within one second or with `--notimestamp`. In auto mode, `--print` tolerates non-Conventional Commits: recognized changes determine the bump, otherwise patch is used silently. Use `--bump` to override. `--print` also calculates the next version when HEAD is already the latest stable release, defaulting to a patch bump; only publishing requires new commits.
+Printing neither reserves a version nor advances its counter, so repeated calls can produce the same version, especially within one minute by default or with `--notimestamp`. In auto mode, `--print` tolerates non-Conventional Commits: recognized changes determine the bump, otherwise patch is used silently. Use `--bump` to override. `--print` also calculates the next version when HEAD is already the latest stable release, defaulting to a patch bump; only publishing requires new commits.
 
 Build catmit on the CI worker with `go build -o /absolute/path/to/catmit .` in its source directory, then run the binary from the business repository. For example:
 
@@ -265,7 +268,7 @@ Sources may be omitted or reordered, but not repeated. Omitting `timestamp` disa
 
 Trigger summaries map `BK_CI_START_TYPE` as follows: `MANUAL` → `manual`, `WEB_HOOK` → `webhook` with its event, `TIME_TRIGGER` → `schedule`, `PIPELINE` → `pipeline`, `SERVICE` → `service`, and `REMOTE` → `remote`. An absent, empty or unrecognized start type falls back to `manual`, including local runs without injected variables. Trigger type and version source are independent.
 
-Only the `history` source requires full history; shallow clones are automatically unshallowed when that source is reached. Remote operations each use `--timeout` (default 30 seconds). `--bump`, `--initial`, `--pre`, `--release` and `--notimestamp` affect only history; `--timezone` affects both history and fallback timestamps. Explicit `--pre` and `--release` are mutually exclusive.
+Only the `history` source requires full history; shallow clones are automatically unshallowed when that source is reached. Remote operations each use `--timeout` (default 30 seconds). `--bump`, `--initial`, `--pre`, `--release`, `--notimestamp` and `--long-timestamp` affect only history; `--timezone` affects both history and fallback timestamps. Explicit `--pre` and `--release` are mutually exclusive.
 
 For **preparation only**, omit `-- sh build.sh` and use `cd "${{ci.workspace}}"` (or the actual business checkout directory). The command still prepares code and returns a version. Subsequent steps reuse the propagated version; a different worker or fresh checkout must also use the same full commit SHA. `setEnv` propagates to subsequent BK-CI steps; use `export ZHIYAN_PKG_VERSION="$version"` if later commands in the current shell need it.
 

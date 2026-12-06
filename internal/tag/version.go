@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type Bump string
@@ -39,12 +40,30 @@ type Version struct {
 }
 
 func ParseVersion(raw string) (Version, error) {
+	return parseVersion(raw, false)
+}
+
+// ParseHistoricalTag also recognizes previously generated YYYYMMDD.HHmm tags
+// whose hour field begins with zero. Keep their spelling for Git ref lookups.
+func ParseHistoricalTag(raw string) (Version, error) {
+	return parseVersion(raw, true)
+}
+
+func parseVersion(raw string, historical bool) (Version, error) {
 	matches := versionPattern.FindStringSubmatch(strings.TrimSpace(raw))
 	if matches == nil {
 		return Version{}, fmt.Errorf("invalid semantic version %q", raw)
 	}
-	for _, identifier := range strings.Split(matches[5], ".") {
+	parts := strings.Split(matches[5], ".")
+	for i, identifier := range parts {
 		if isNumericIdentifier(identifier) && len(identifier) > 1 && identifier[0] == '0' {
+			if historical && i == 3 && len(parts) == 4 && matches[6] == "" &&
+				len(parts[2]) == 8 && len(identifier) == 4 &&
+				channelPattern.MatchString(parts[0]) && isNumericIdentifier(parts[1]) {
+				if _, err := time.Parse("20060102.1504", parts[2]+"."+identifier); err == nil {
+					continue
+				}
+			}
 			return Version{}, fmt.Errorf("invalid semantic version %q: numeric prerelease identifier has a leading zero", raw)
 		}
 	}
@@ -165,7 +184,7 @@ func (v Version) Core() Version {
 func SortedVersions(tags []string) []Version {
 	versions := make([]Version, 0, len(tags))
 	for _, name := range tags {
-		if version, err := ParseVersion(name); err == nil {
+		if version, err := ParseHistoricalTag(name); err == nil {
 			versions = append(versions, version)
 		}
 	}

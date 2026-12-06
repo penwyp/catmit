@@ -22,6 +22,7 @@ type TagOptions struct {
 	Pre            string
 	Release        bool
 	NoTimestamp    bool
+	LongTimestamp  bool
 	Timezone       string
 }
 
@@ -43,6 +44,9 @@ func (o TagOptions) Validate() error {
 	}
 	if _, err := time.LoadLocation(o.Timezone); err != nil {
 		return fmt.Errorf("invalid --timezone %q: %w", o.Timezone, err)
+	}
+	if o.LongTimestamp && (o.NoTimestamp || o.Release || o.ExplicitTag != "") {
+		return fmt.Errorf("--long-timestamp requires an automatically generated prerelease timestamp")
 	}
 	initial, err := tagging.ParseVersion(o.InitialVersion)
 	if err != nil || initial.Prerelease != "" || initial.Build != "" {

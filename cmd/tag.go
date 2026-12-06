@@ -33,11 +33,12 @@ to stdout. No confirmation, commit, tag creation or push occurs. Diagnostics
 only committed history is considered. Remote history is still fetched, so Git
 read access and full history are required. --print conflicts with --dry-run.
 Printing does not reserve a version or advance the counter: repeated calls can
-produce the same version (especially with --notimestamp or within one second).
+produce the same version (for example, within one minute by default).
 Publishing-only checks (new commits, local/remote tag availability) are skipped.
 
 Default: a dev prerelease with a counter and an Asia/Shanghai (UTC+8) timestamp,
-for example v1.2.4-dev.1.20261105.153000UTC8. --notimestamp removes only the
+for example v1.2.4-dev.1.202611051530. --long-timestamp restores seconds and
+the timezone marker (v1.2.4-dev.1.20261105.153000UTC8). --notimestamp removes only the
 timestamp; the prerelease counter still increments. --release creates a
 plain stable version (v1.2.4), with no prerelease suffix or timestamp.
 
@@ -65,9 +66,10 @@ Increment rules:
      --tag uses an exact name, bypassing automatic naming and timestamps.
 
 Timezones:
-  --timezone defaults to Asia/Shanghai. UTC gives 20261105.073000Z;
-  Asia/Tokyo gives 20261105.163000UTC9 for the same instant. IANA daylight-saving
-  offsets are honored; fractional offsets use UTC5-30, UTC-3-30, etc.
+  --timezone defaults to Asia/Shanghai. UTC gives 202611050730;
+  Asia/Tokyo gives 202611051630 for the same instant. IANA daylight-saving
+  offsets are honored. With --long-timestamp, UTC uses Z and fractional
+  offsets use UTC5-30, UTC-3-30, etc.
   Explicit --timezone and --notimestamp cannot be combined.
   --release has no timestamp and cannot be combined with explicit --timezone.
 
@@ -84,6 +86,9 @@ are mutually exclusive. --tag cannot be combined with naming flags.`,
 
   # Counter-only prerelease
   catmit tag --notimestamp
+
+  # Include seconds and the timezone marker
+  catmit tag --long-timestamp
 
   # Release candidate with UTC timestamp
   catmit tag --pre rc --timezone UTC
@@ -122,6 +127,7 @@ are mutually exclusive. --tag cannot be combined with naming flags.`,
 	flags.Lookup("pre").NoOptDefVal = "dev"
 	flags.BoolVar(&options.Release, "release", false, "create a stable release without a suffix or timestamp")
 	flags.BoolVar(&options.NoTimestamp, "notimestamp", false, "omit prerelease timestamp; keep the incrementing counter")
+	flags.BoolVar(&options.LongTimestamp, "long-timestamp", false, "include seconds and the timezone marker in the prerelease timestamp")
 	flags.StringVar(&options.Timezone, "timezone", "Asia/Shanghai", "timestamp timezone: UTC or an IANA name")
 	cmd.MarkFlagsMutuallyExclusive("pre", "release", "tag")
 	cmd.MarkFlagsMutuallyExclusive("timezone", "notimestamp")
