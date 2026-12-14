@@ -146,6 +146,12 @@ $ catmit squash-history
 -  **TUI Interface**: Interactive terminal UI for confirmation and monitoring
 -  **Base Branch Detection**: Auto-detects main/master as base branch
 
+### Interrupted Git operations
+
+On cancellation, catmit waits for Git to release its locks. On versions of Git that support `core.lockfilePid`, catmit enables it for the individual command. If Git is killed, catmit can remove locks marked with the exited child's PID. The next write also checks for stale locks on its own targets, without repeating a commit or push.
+
+If a lock has no PID, retry once it is at least five minutes old. Automatic cleanup then requires `ps` to show no Git processes and `lsof` to show no open handles. If verification fails, catmit keeps the lock and reports its path on stderr. On a shared filesystem, verify that other hosts are idle before retrying, since process checks are local.
+
 ### Semantic Version Tags
 
 `catmit tag` creates and pushes annotated tags for committed code using only Git. It never calls an LLM, reads project/LLM configuration, stages files, or creates commits. No API key is required; the worktree must be clean when publishing.

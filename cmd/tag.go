@@ -11,6 +11,8 @@ import (
 var tagCmd = newTagCommand()
 
 func init() {
+	// main reports the returned error once, including Git lock diagnostics.
+	tagCmd.SilenceErrors = true
 	rootCmd.AddCommand(tagCmd)
 }
 

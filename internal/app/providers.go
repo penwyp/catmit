@@ -182,10 +182,7 @@ func (d *defaultCommitter) Commit(ctx context.Context, message string) error {
 	// Save message and context for potential PR creation
 	d.ctx = ctx
 	d.message = message
-	cmd := git.CommandContext(ctx, "commit", "-m", message)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	return cmd.Run()
+	return git.RunGit(ctx, os.Stdout, os.Stderr, "commit", "-m", message)
 }
 
 func (d *defaultCommitter) Push(ctx context.Context) error {
@@ -200,8 +197,11 @@ func (d *defaultCommitter) Push(ctx context.Context) error {
 	branchName := strings.TrimSpace(string(branchOutput))
 
 	// Capture push output without printing raw progress or remote hook messages.
-	output, err := exec.CommandContext(ctx, "git", "push", "origin", branchName).CombinedOutput()
+	output, err := git.CombinedOutput(ctx, "push", "origin", branchName)
 	if err != nil {
+		if len(output) == 0 {
+			return errors.Wrap(errors.ErrTypeGit, "git push failed", err)
+		}
 		return errors.Wrapf(errors.ErrTypeGit, "git push failed\nOutput: %s", err, string(output))
 	}
 
@@ -232,8 +232,11 @@ func (d *defaultCommitter) LastPushMRLinks() []git.MRLink {
 }
 
 func (d *defaultCommitter) StageAll(ctx context.Context) error {
-	cmd := git.CommandContext(ctx, "add", "-A")
-	return cmd.Run()
+	output, err := git.CombinedOutput(ctx, "add", "-A")
+	if err != nil && len(output) > 0 {
+		return errors.Wrapf(errors.ErrTypeGit, "git add: %s", err, strings.TrimSpace(string(output)))
+	}
+	return err
 }
 
 func (d *defaultCommitter) HasStagedChanges(ctx context.Context) bool {

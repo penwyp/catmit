@@ -8,6 +8,7 @@ import (
 
 	"github.com/penwyp/catmit/internal/git"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 )
 
 // mockMRCommitCommitter is a commitInterface that also reports the merge
@@ -77,7 +78,7 @@ func TestCollectMRLinksForGongfengCommitter(t *testing.T) {
 
 func TestCommitWorkflowModelStartPushCollectsMRLinks(t *testing.T) {
 	committer := &mockMRCommitCommitter{links: mrLinkFixtures}
-	committer.On("Push", context.Background()).Return(nil)
+	committer.On("Push", mock.Anything).Return(nil)
 
 	model := NewCommitWorkflowModel(
 		context.Background(),

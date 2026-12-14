@@ -78,7 +78,7 @@ func (w *TagWorkflow) Run(ctx context.Context) error {
 	}
 
 	if !w.options.Yes {
-		ok, err := w.confirm()
+		ok, err := w.confirm(ctx)
 		if err != nil {
 			return err
 		}
@@ -443,14 +443,21 @@ func (w *TagWorkflow) printPlan(plan *ReleasePlan) {
 	_, _ = fmt.Fprintf(w.output, "  Next tag: %s\n", plan.NextTag)
 }
 
-func (w *TagWorkflow) confirm() (bool, error) {
+func (w *TagWorkflow) confirm(ctx context.Context) (bool, error) {
 	_, _ = fmt.Fprint(w.output, "\nProceed? [y/N] ")
-	line, err := bufio.NewReader(w.input).ReadString('\n')
-	if err != nil && len(line) == 0 {
-		return false, nil
+	// SIGINT is delivered through the command context. A terminal read may
+	// otherwise keep the CLI waiting for Enter after Ctrl+C.
+	answer := make(chan string, 1)
+	go func() {
+		line, _ := bufio.NewReader(w.input).ReadString('\n')
+		answer <- strings.ToLower(strings.TrimSpace(line))
+	}()
+	select {
+	case <-ctx.Done():
+		return false, ctx.Err()
+	case line := <-answer:
+		return line == "y" || line == "yes", ctx.Err()
 	}
-	answer := strings.ToLower(strings.TrimSpace(line))
-	return answer == "y" || answer == "yes", nil
 }
 
 func formatBoolAction(enabled bool, yes, no string) string {

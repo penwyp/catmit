@@ -49,3 +49,19 @@ func TestCommitWorkflowCtrlCWaitsForGit(t *testing.T) {
 	require.IsType(t, tea.QuitMsg{}, quit())
 	require.ErrorIs(t, model.err, context.Canceled)
 }
+
+func TestCommitWorkflowCtrlCWaitsForPush(t *testing.T) {
+	model, _, _, _, committer := createTestCommitWorkflowModel()
+	committer.On("Push", mock.Anything).Run(func(args mock.Arguments) {
+		require.ErrorIs(t, args.Get(0).(context.Context).Err(), context.Canceled)
+	}).Return(context.Canceled).Once()
+
+	_, push := model.Update(delayedPushMsg{})
+	_, quit := model.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	require.Nil(t, quit)
+	require.False(t, model.done)
+	_, quit = model.Update(push())
+	require.True(t, model.done)
+	require.IsType(t, tea.QuitMsg{}, quit())
+	require.ErrorIs(t, model.err, context.Canceled)
+}

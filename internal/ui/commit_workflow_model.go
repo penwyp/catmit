@@ -44,7 +44,7 @@ type CommitWorkflowModel struct {
 	useTemplate    bool
 	rawLLMResponse string // Store raw LLM response for preview
 
-	cancelCommit context.CancelFunc
+	cancelGit context.CancelFunc
 }
 
 type commitWorkflowCanceledMsg struct{ err error }
@@ -114,9 +114,9 @@ func (m *CommitWorkflowModel) HandleGlobalKeys(msg tea.KeyMsg) (bool, tea.Cmd) {
 
 func (m *CommitWorkflowModel) cancelWorkflow(err error) tea.Cmd {
 	m.err = err
-	if m.cancelCommit != nil {
-		m.cancelCommit()
-		return nil // Wait for commitDoneMsg before leaving the terminal UI.
+	if m.cancelGit != nil {
+		m.cancelGit()
+		return nil // Wait for Git to exit before leaving the terminal UI.
 	}
 	if m.phase == WorkflowPhaseReview || m.phase == WorkflowPhasePRPreview {
 		m.reviewDecision = DecisionCancel
@@ -176,7 +176,7 @@ func (m *CommitWorkflowModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	// Commit phase message handling
 	case commitDoneMsg:
-		m.cancelCommit = nil
+		m.cancelGit = nil
 		if m.err == nil {
 			m.err = m.ctx.Err()
 		}
@@ -207,6 +207,14 @@ func (m *CommitWorkflowModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case pushDoneMsg:
+		m.cancelGit = nil
+		if m.err == nil {
+			m.err = m.ctx.Err()
+		}
+		if m.err != nil {
+			m.done = true
+			return m, tea.Quit
+		}
 		if msg.err != nil {
 			m.commitStage = CommitStagePushFailed
 			m.err = msg.err
@@ -630,7 +638,7 @@ func (m *CommitWorkflowModel) preparePRPreview() tea.Cmd {
 
 func (m *CommitWorkflowModel) startCommit() tea.Cmd {
 	ctx, cancel := context.WithCancel(m.ctx)
-	m.cancelCommit = cancel
+	m.cancelGit = cancel
 	message := m.message
 	return func() tea.Msg {
 		defer cancel()
@@ -649,8 +657,11 @@ func (m *CommitWorkflowModel) startCommit() tea.Cmd {
 }
 
 func (m *CommitWorkflowModel) startPush() tea.Cmd {
+	ctx, cancel := context.WithCancel(m.ctx)
+	m.cancelGit = cancel
 	return func() tea.Msg {
-		err := m.committer.Push(m.ctx)
+		defer cancel()
+		err := m.committer.Push(ctx)
 		return pushDoneMsg{err: err, mrLinks: collectMRLinks(m.committer)}
 	}
 }
