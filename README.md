@@ -196,7 +196,7 @@ catmit tag --remote upstream --yes
 **Increment rules:**
 
 - Use the latest remote stable tag reachable from HEAD as the baseline, preserving its `v` or empty prefix. Without version history, use `--initial` (default `v0.1.0`).
-- `--bump auto` examines all commits since that stable baseline: breaking changes (`!` or `BREAKING CHANGE`) imply major, `feat` implies minor, otherwise patch. Non-Conventional Commits are allowed when publishing and printing: recognized features/breaking changes still determine the bump, otherwise it silently falls back to patch. Use `--bump patch|minor|major` to override. The initial version is determined by `--initial`.
+- `--bump auto` examines all commits since that stable baseline: breaking changes (`!` or `BREAKING CHANGE`) imply minor on 0.x and major from 1.0.0 onward. Use `--release --bump major` to publish 1.0.0 from a 0.x stable baseline. Features (`feat`) imply minor and other changes imply patch. Non-Conventional Commits are allowed when publishing and printing: recognized features/breaking changes still determine the bump, otherwise it silently falls back to patch. Use `--bump patch|minor|major` to override. The initial version is determined by `--initial`.
 - Prereleases retain their core target and increment a counter per version/channel. New features/breaking changes may raise the target; explicit `--bump` can select a different release line.
 - Example: `v1.2.3 → v1.2.4-dev.1.time → v1.2.4-dev.2.time → v1.2.4-rc.1.time → v1.2.4`. Stable promotion can tag the same tested commit. New fixes after the stable release start `v1.2.5-dev.1`.
 - Repeated prereleases of an unreleased commit get new counters. Publishing requires new commits since the stable baseline; `--print` can still calculate the next version, defaulting to a patch bump. Existing tags are never overwritten.
@@ -237,6 +237,13 @@ The Bash example validates both calculated and supplied versions before exportin
 
 For catmit itself, GoReleaser marks prereleases automatically and skips Homebrew updates for them.
 
+
+### Delete all remote tags
+
+`catmit tag delete-all --dry-run` lists every tag on the push destination, including non-semantic tags.
+`catmit tag delete-all --force` deletes them without prompting. Local tags and branches are preserved.
+Use `--remote origin` and `--jobs 4` to select the remote and maximum concurrent pushes (defaults shown).
+Batches can succeed independently. The command checks the remote again and reports remaining tags on failure.
 
 ### CI Code Preparation and Artifact Versions
 

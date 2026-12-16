@@ -48,7 +48,9 @@ Increment rules:
   1. Use the latest remote stable tag reachable from HEAD as the baseline;
      preserve its v/no-v prefix. With no history, use --initial (v0.1.0).
   2. --bump auto examines ALL commits since that stable baseline:
-     breaking changes (!) -> major; feat -> minor; otherwise -> patch.
+     breaking changes (! or BREAKING CHANGE) -> minor on 0.x, major on 1.x and later.
+     Use --bump major to move from a 0.x stable baseline to 1.0.0.
+     Features (feat) -> minor. Other changes -> patch.
      Non-Conventional Commits are allowed: recognized changes determine the
      bump; if none imply minor/major, use patch silently. No LLM is involved.
      The initial release uses --initial without inferring a bump.
@@ -138,7 +140,7 @@ are mutually exclusive. --tag cannot be combined with naming flags.`,
 		cmd.MarkFlagsMutuallyExclusive("tag", flag)
 	}
 	cmd.MarkFlagsMutuallyExclusive("release", "timezone")
-	cmd.AddCommand(newTagCICommand())
+	cmd.AddCommand(newTagCICommand(), newTagDeleteAllCommand())
 	return cmd
 }
 

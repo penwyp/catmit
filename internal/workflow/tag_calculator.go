@@ -43,6 +43,10 @@ func (w *tagCalculator) calculate(ctx context.Context, head string) (*tagCalcula
 	resolved := requested
 	if requested == tagging.BumpAuto {
 		resolved = detail.Bump
+		// Before 1.0, breaking changes alone do not establish a stable API.
+		if history.hasStable && history.stable.Major == 0 && resolved == tagging.BumpMajor {
+			resolved = tagging.BumpMinor
+		}
 	}
 	version, err := w.nextVersion(history, remoteTags, resolved)
 	if err != nil {

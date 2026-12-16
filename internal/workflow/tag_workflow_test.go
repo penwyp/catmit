@@ -424,6 +424,13 @@ func TestTagWorkflowReleaseTargets(t *testing.T) {
 	}{
 		{name: "initial", want: "v0.1.0-dev.1"},
 		{name: "initial stable", release: true, want: "v0.1.0"},
+		{name: "first stable after many previews", tags: []string{"v0.1.0-dev.100"}, messages: []string{"feat!: replace API"}, release: true, want: "v0.1.0"},
+		{name: "pre-1.0 feature after stable", tags: []string{"v0.1.0-dev.100", "v0.1.0"}, messages: []string{"feat: add API"}, want: "v0.2.0-dev.1"},
+		{name: "pre-1.0 fix", tags: []string{"v0.1.0"}, messages: []string{"fix: bug"}, want: "v0.1.1-dev.1"},
+		{name: "pre-1.0 breaking", tags: []string{"v0.1.0"}, messages: []string{"feat!: replace API"}, want: "v0.2.0-dev.1"},
+		{name: "pre-1.0 continue", tags: []string{"v0.1.0", "v0.2.0-dev.99"}, messages: []string{"fix: update config\n\nBREAKING CHANGE: remove key"}, want: "v0.2.0-dev.100"},
+		{name: "pre-1.0 promote", tags: []string{"v0.1.0", "v0.2.0-dev.100"}, messages: []string{"fix!: remove key"}, release: true, want: "v0.2.0"},
+		{name: "explicit 1.0", tags: []string{"v0.1.0"}, messages: []string{"feat: ready"}, bump: "major", release: true, want: "v1.0.0"},
 		{name: "unprefixed", tags: []string{"1.2.3"}, messages: []string{"fix: bug"}, want: "1.2.4-dev.1"},
 		{name: "continue counter", tags: []string{"v1.2.3", "v1.2.4-dev.1.20261104.010000UTC8"}, messages: []string{"fix: bug"}, want: "v1.2.4-dev.2"},
 		{name: "rc channel", tags: []string{"v1.2.3", "v1.2.4-dev.8"}, messages: []string{"fix: bug"}, pre: "rc", want: "v1.2.4-rc.1"},
