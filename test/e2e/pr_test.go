@@ -565,8 +565,11 @@ func TestE2E_PRCreation_CLINotInstalled(t *testing.T) {
 	// Run catmit pr command with limited PATH to simulate CLI not found
 	catmitCmd := exec.Command(bin, "pr", "-y")
 	catmitCmd.Dir = repo
-	// Get minimal PATH with just system binaries
-	minimalPath := "/usr/bin:/bin"
+	// GitHub-hosted runners may install gh alongside git in /usr/bin.
+	minimalPath := t.TempDir()
+	gitPath, err := exec.LookPath("git")
+	require.NoError(t, err)
+	require.NoError(t, os.Symlink(gitPath, filepath.Join(minimalPath, "git")))
 	catmitCmd.Env = []string{
 		"CATMIT_LLM_API_KEY=test-key",
 		"CATMIT_LLM_API_URL=" + llmServer.URL,

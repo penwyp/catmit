@@ -236,7 +236,11 @@ func (m *BaseWorkflowModel) renderEditingContent() string {
 		content.WriteString(line + "\n")
 	}
 
-	content.WriteString("\n" + hintStyle.Render("[Ctrl+S] Save  [Esc] Cancel"))
+	if strings.TrimSpace(m.textArea.Value()) == "" {
+		content.WriteString("\n" + promptStyle.Render("Enter a message or press Esc to discard changes"))
+	} else {
+		content.WriteString("\n" + hintStyle.Render("[Ctrl+S] Save  [Esc] Cancel"))
+	}
 
 	return strings.TrimRight(content.String(), "\n")
 }
@@ -245,6 +249,10 @@ func (m *BaseWorkflowModel) renderEditingContent() string {
 
 // handleEdit handles the edit action
 func (m *BaseWorkflowModel) handleEdit() tea.Cmd {
+	// Each edit starts from the last saved message, never an abandoned draft.
+	m.textArea.CharLimit = max(m.textArea.CharLimit, len(m.message)+1)
+	m.textArea.MaxHeight = max(m.textArea.MaxHeight, strings.Count(m.message, "\n")+1)
+	m.textArea.SetValue(m.message)
 	m.editing = true
 	m.textArea.Focus()
 	m.updateActionsForPhase()
@@ -269,7 +277,11 @@ func (m *BaseWorkflowModel) updateReview(msg tea.KeyMsg) tea.Cmd {
 			m.updateActionsForPhase()
 			return nil
 		case "ctrl+s":
-			m.message = strings.TrimSpace(m.textArea.Value())
+			value := strings.TrimSpace(m.textArea.Value())
+			if value == "" {
+				return nil
+			}
+			m.message = value
 			m.editing = false
 			m.textArea.Blur()
 			m.updateActionsForPhase()

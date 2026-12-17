@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/penwyp/catmit/internal/app"
 	"github.com/penwyp/catmit/internal/errors"
@@ -26,9 +27,9 @@ var rootCmd = &cobra.Command{
 	Short: "Generate AI-powered Git commit messages",
 	Long: `Generate high-quality Git commit messages using AI analysis of your changes.
 
-Catmit analyzes staged changes, unstaged modifications, and untracked files
-to create conventional commit messages. Features intelligent token budgeting
-for large changesets and supports multiple languages.`,
+Catmit uses staged changes only. With an empty index it includes all changes,
+including untracked files, unless --stage-all=false. Commits are pushed by
+default. Use --push=false for a local commit or --dry-run to preview.`,
 	RunE: run,
 }
 
@@ -89,6 +90,13 @@ func run(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
+	if flagTimeout <= 0 {
+		return errors.New(errors.ErrTypeValidation, "--timeout must be greater than zero")
+	}
+	if flagLang != "en" && flagLang != "zh" {
+		return errors.New(errors.ErrTypeValidation, "--lang must be en or zh")
+	}
+
 	// Initialize logger
 	appLogger, err := logger.New(flagDebug)
 	if err != nil {
@@ -99,7 +107,7 @@ func run(cmd *cobra.Command, args []string) error {
 	// Prioritize --seed flag over positional argument
 	seedText := flagSeed
 	if seedText == "" && len(args) > 0 {
-		seedText = args[0]
+		seedText = strings.Join(args, " ")
 	}
 
 	// Create application configuration

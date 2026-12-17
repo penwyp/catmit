@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/penwyp/catmit/internal/errors"
 	"github.com/penwyp/catmit/internal/git"
 	"github.com/penwyp/catmit/internal/pr"
@@ -119,9 +120,7 @@ func (m *PRWorkflowModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Handle phase-specific keyboard input
 		switch m.phase {
 		case WorkflowPhaseReview:
-			if cmd := m.updateReview(msg); cmd != nil {
-				return m, cmd
-			}
+			return m, m.updateReview(msg)
 		case WorkflowPhasePRPreview:
 			return m.updatePRPreview(msg)
 		}
@@ -338,20 +337,14 @@ func (m *PRWorkflowModel) renderCommitContent() string {
 	// For PR workflow, show first line as title
 	lines := strings.Split(messagePreview, "\n")
 	if len(lines) > 0 {
-		titlePreview := lines[0]
-		if len(titlePreview) > maxWidth {
-			titlePreview = titlePreview[:maxWidth-3] + "..."
-		}
+		titlePreview := ansi.Truncate(lines[0], maxWidth-3, "...")
 		content.WriteString(titleStyle.Render("Title: ") + titlePreview + "\n")
 		// Show truncated body
 		if len(lines) > 1 {
 			bodyPreview := strings.Join(lines[1:], " ")
 			bodyPreview = strings.TrimSpace(bodyPreview)
-			if len(bodyPreview) > maxWidth {
-				bodyPreview = bodyPreview[:maxWidth-3] + "..."
-			}
 			if bodyPreview != "" {
-				content.WriteString("\n" + titleStyle.Render("Body: ") + bodyPreview[:min(len(bodyPreview), 50)] + "...\n")
+				content.WriteString("\n" + titleStyle.Render("Body: ") + ansi.Truncate(bodyPreview, min(maxWidth, 50), "...") + "\n")
 			}
 		}
 		content.WriteString("\n")
@@ -370,9 +363,7 @@ func (m *PRWorkflowModel) renderCommitContent() string {
 		errorText := "Push failed"
 		if m.err != nil {
 			errorText = errors.FormatError(m.err)
-			if len(errorText) > 120 {
-				errorText = errorText[:120] + "..."
-			}
+			errorText = ansi.Truncate(errorText, 120, "...")
 		}
 		content.WriteString("✗ " + errorStyle.Render(errorText))
 	case CommitStagePushed:
@@ -385,9 +376,7 @@ func (m *PRWorkflowModel) renderCommitContent() string {
 		errorText := "Pull request creation failed"
 		if m.err != nil {
 			errorText = errors.FormatError(m.err)
-			if len(errorText) > 120 {
-				errorText = errorText[:120] + "..."
-			}
+			errorText = ansi.Truncate(errorText, 120, "...")
 		}
 		content.WriteString("✗ " + errorStyle.Render(errorText))
 	case CommitStagePRCreated, CommitStageDone:

@@ -76,9 +76,8 @@ func TestE2E_HappyPathYes(t *testing.T) {
 	cmd.Stdout = &out
 	cmd.Stderr = &out
 
-	// Skip this test for now as it's failing due to empty commit message
-	// The mock server seems to not be working correctly with the binary
-	t.Skip("Skipping test due to empty commit message issue with mock server")
+	err := cmd.Run()
+	require.NoError(t, err, out.String())
 
 	// Check latest commit message
 	logCmd := exec.Command("git", "-C", repo, "log", "-1", "--pretty=%s")
@@ -104,9 +103,8 @@ func TestE2E_DryRun(t *testing.T) {
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out
-	// Skip this test for now as it's failing due to empty commit message
-	// The mock server seems to not be working correctly with the binary
-	t.Skip("Skipping test due to empty commit message issue with mock server")
+	err := cmd.Run()
+	require.NoError(t, err, out.String())
 	require.Contains(t, out.String(), "feat(test): add file")
 
 	// Ensure no commit was made
@@ -133,9 +131,8 @@ func TestE2E_WithSeedFlag(t *testing.T) {
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out
-	// Skip this test for now as it's failing due to empty commit message
-	// The mock server seems to not be working correctly with the binary
-	t.Skip("Skipping test due to empty commit message issue with mock server")
+	err := cmd.Run()
+	require.NoError(t, err, out.String())
 	require.Contains(t, out.String(), "fix: authentication bug as requested")
 }
 
@@ -143,10 +140,10 @@ func TestE2E_SeedPriority(t *testing.T) {
 	bin := buildBinary(t)
 
 	// Create a mock server that captures the request body to verify seed text
-	var capturedBody []byte
+	capturedBody := make(chan []byte, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		capturedBody = body
+		capturedBody <- body
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"feat: testing seed priority"}}]}`))
 	}))
@@ -165,7 +162,7 @@ func TestE2E_SeedPriority(t *testing.T) {
 	cmd.Stderr = &out
 	err := cmd.Run()
 	require.NoError(t, err, out.String())
-	require.Contains(t, string(capturedBody), "fix: from flag")
+	require.Contains(t, string(<-capturedBody), "fix: from flag")
 }
 
 func TestE2E_Timeout(t *testing.T) {
@@ -213,7 +210,9 @@ func TestE2E_NothingToCommit(t *testing.T) {
 		cmd.Stderr = &out
 
 		err := cmd.Run()
-		require.NoError(t, err, out.String())
+		var exitErr *exec.ExitError
+		require.ErrorAs(t, err, &exitErr, out.String())
+		require.Equal(t, 1, exitErr.ExitCode())
 		require.Contains(t, out.String(), "nothing to commit")
 	})
 
@@ -227,7 +226,9 @@ func TestE2E_NothingToCommit(t *testing.T) {
 		cmd.Stderr = &out
 
 		err := cmd.Run()
-		require.NoError(t, err, out.String())
+		var exitErr *exec.ExitError
+		require.ErrorAs(t, err, &exitErr, out.String())
+		require.Equal(t, 1, exitErr.ExitCode())
 		require.Contains(t, out.String(), "nothing to commit")
 	})
 }

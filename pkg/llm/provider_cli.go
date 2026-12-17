@@ -5,12 +5,12 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/penwyp/catmit/internal/errors"
 	"go.uber.org/zap"
@@ -151,6 +151,9 @@ func (p *CLIProvider) GetCompletion(ctx context.Context, systemPrompt, userPromp
 			zap.String("command_string", fmt.Sprintf("%s %s", cmd.Path, strings.Join(cmd.Args[1:], " "))))
 	}
 	output, err := p.executeCommand(cmd, fullPrompt)
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
 	if err != nil {
 		if p.logger != nil {
 			p.logger.Error("CLI tool execution failed",
@@ -208,22 +211,15 @@ func (p *CLIProvider) GetCompletionStream(ctx context.Context, systemPrompt, use
 				zap.Strings("args", cmd.Args[1:]))
 		}
 
-		// Set up pipes
-		stdin, err := cmd.StdinPipe()
-		if err != nil {
-			errChan <- errors.Wrap(errors.ErrTypeLLM, "failed to create stdin pipe", err)
-			return
+		// Let os/exec close stdin and join the stderr copy before we read it.
+		if p.needsStdinInput() {
+			cmd.Stdin = strings.NewReader(fullPrompt)
 		}
-
+		var stderrBytes bytes.Buffer
+		cmd.Stderr = &stderrBytes
 		stdout, err := cmd.StdoutPipe()
 		if err != nil {
 			errChan <- errors.Wrap(errors.ErrTypeLLM, "failed to create stdout pipe", err)
-			return
-		}
-
-		stderr, err := cmd.StderrPipe()
-		if err != nil {
-			errChan <- errors.Wrap(errors.ErrTypeLLM, "failed to create stderr pipe", err)
 			return
 		}
 
@@ -244,23 +240,16 @@ func (p *CLIProvider) GetCompletionStream(ctx context.Context, systemPrompt, use
 				zap.Int("pid", cmd.Process.Pid))
 		}
 
-		// Write prompt to stdin if needed
-		if p.needsStdinInput() {
-			go func() {
-				defer func() { _ = stdin.Close() }()
-				_, _ = io.WriteString(stdin, fullPrompt)
-			}()
-		}
-
-		// Capture stderr for error messages
-		stderrBytes := &bytes.Buffer{}
-		go func() {
-			_, _ = io.Copy(stderrBytes, stderr)
-		}()
+		// A subprocess can inherit stdout and keep Scan blocked after the
+		// direct child exits. Wake the scanner and always reap the command.
+		stop := context.AfterFunc(ctx, func() { _ = stdout.Close() })
+		defer stop()
 
 		// Read stdout and send to channel
 		scanner := bufio.NewScanner(stdout)
 		lineCount := 0
+		scanner.Buffer(make([]byte, 4096), 1024*1024)
+	scan:
 		for scanner.Scan() {
 			line := scanner.Text()
 			lineCount++
@@ -279,13 +268,7 @@ func (p *CLIProvider) GetCompletionStream(ctx context.Context, systemPrompt, use
 				select {
 				case contentChan <- cleaned:
 				case <-ctx.Done():
-					if p.logger != nil {
-						p.logger.Debug("Context cancelled, killing process",
-							zap.String("tool", p.toolName),
-							zap.Int("pid", cmd.Process.Pid))
-					}
-					_ = cmd.Process.Kill()
-					return
+					break scan
 				}
 			}
 		}
@@ -296,17 +279,20 @@ func (p *CLIProvider) GetCompletionStream(ctx context.Context, systemPrompt, use
 				zap.Int("total_lines", lineCount))
 		}
 
-		// Wait for command to finish
-		if err := cmd.Wait(); err != nil {
-			// Check if process was killed due to context cancellation
-			if ctx.Err() != nil {
-				if p.logger != nil {
-					p.logger.Debug("Process terminated due to context cancellation",
-						zap.String("tool", p.toolName))
-				}
-				return
-			}
-
+		if scanner.Err() != nil {
+			_ = stdout.Close()
+			_ = cmd.Process.Kill()
+		}
+		err = cmd.Wait()
+		if ctx.Err() != nil {
+			errChan <- ctx.Err()
+			return
+		}
+		if scanErr := scanner.Err(); scanErr != nil {
+			errChan <- errors.Wrap(errors.ErrTypeLLM, "failed to read CLI output", scanErr)
+			return
+		}
+		if err != nil {
 			// Include stderr in error message
 			stderrStr := stderrBytes.String()
 			if p.logger != nil {
@@ -396,6 +382,8 @@ func (p *CLIProvider) buildCommand(ctx context.Context, prompt string, streaming
 		// Will use stdin for prompt
 	}
 
+	// Bound waits on inherited stdin/stderr pipes after cancellation.
+	cmd.WaitDelay = 250 * time.Millisecond
 	return cmd
 }
 

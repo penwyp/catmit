@@ -37,6 +37,7 @@ package gitinfo
 import (
 	"context"
 	"fmt"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -517,15 +518,15 @@ func filterDiffByIgnoredFiles(diff string) string {
 
 // filterStatusPorcelain removes ignored files from porcelain status output.
 func filterStatusPorcelain(status string) string {
-	if strings.TrimSpace(status) == "" {
+	if strings.TrimRight(status, "\r\n") == "" {
 		return status
 	}
 
-	lines := strings.Split(strings.TrimSpace(status), "\n")
+	lines := strings.Split(strings.TrimRight(status, "\r\n"), "\n")
 	var filtered []string
 
 	for _, line := range lines {
-		line = strings.TrimSpace(line)
+		line = strings.TrimSuffix(line, "\r")
 		if line == "" || strings.HasPrefix(line, "## ") || len(line) < 3 {
 			continue
 		}
@@ -540,13 +541,13 @@ func filterStatusPorcelain(status string) string {
 		filtered = append(filtered, line)
 	}
 
-	return strings.TrimSpace(strings.Join(filtered, "\n"))
+	return strings.Join(filtered, "\n")
 }
 
 // parseGitStatusPorcelain parses the output of `git status --porcelain -b`
 // Returns a summary of file statuses, including branch name and file status list
 func parseGitStatusPorcelain(output string) (*FileStatusSummary, error) {
-	lines := strings.Split(strings.TrimSpace(output), "\n")
+	lines := strings.Split(strings.TrimRight(output, "\r\n"), "\n")
 	if len(lines) == 0 {
 		return &FileStatusSummary{}, nil
 	}
@@ -556,7 +557,7 @@ func parseGitStatusPorcelain(output string) (*FileStatusSummary, error) {
 	}
 
 	for _, line := range lines {
-		line = strings.TrimSpace(line)
+		line = strings.TrimSuffix(line, "\r")
 		if line == "" {
 			continue
 		}
@@ -623,6 +624,12 @@ func (c *Collector) RecentCommits(ctx context.Context, n int) ([]string, error) 
 	// Use cached execution for better performance
 	out, err := c.runWithCache(ctx, "git", "log", "--pretty=format:%s", fmt.Sprintf("-n%d", n))
 	if err != nil {
+		// An unborn branch has no log. Preserve other failures, including cancellation.
+		_, headErr := c.runWithCache(ctx, "git", "rev-parse", "--verify", "--quiet", "HEAD")
+		var exitErr *exec.ExitError
+		if errors.As(headErr, &exitErr) && exitErr.ExitCode() == 1 && ctx.Err() == nil {
+			return nil, nil
+		}
 		return nil, errors.Wrap(errors.ErrTypeGit, "git log failed", err)
 	}
 
@@ -837,7 +844,12 @@ func (c *Collector) executeDiffCommand(ctx context.Context, errMsg string, empty
 // Format: XY filename, where X is index status, Y is worktree status
 // Phase 3 Enhancement: Uses cached execution for better performance
 func (c *Collector) GitStatus(ctx context.Context) (string, error) {
-	return c.executeDiffCommand(ctx, "git status --porcelain failed", nil, "git", "status", "--porcelain")
+	out, err := c.runWithCache(ctx, "git", "status", "--porcelain")
+	if err != nil {
+		return "", errors.Wrap(errors.ErrTypeGit, "git status --porcelain failed", err)
+	}
+	// The first space is the index column of an unstaged change.
+	return strings.TrimRight(string(out), "\r\n"), nil
 }
 
 // ============================================================================

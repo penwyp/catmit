@@ -245,48 +245,67 @@ func (p *OpenAICompatibleProvider) GetCompletionStream(ctx context.Context, syst
 			return
 		}
 
-		// Read SSE stream
+		// Some compatible endpoints ignore stream=true and send one JSON
+		// completion. Inspect the body since proxies can mislabel SSE as JSON.
 		reader := bufio.NewReader(resp.Body)
 		for {
-			line, err := reader.ReadString('\n')
+			b, err := reader.ReadByte()
 			if err != nil {
-				if err == io.EOF {
-					break
-				}
-				errChan <- errors.Wrap(errors.ErrTypeLLM, "failed to read stream", err)
+				errChan <- errors.Wrap(errors.ErrTypeLLM, "empty or unreadable response", err)
 				return
 			}
-
-			line = strings.TrimSpace(line)
-			if line == "" {
+			if b == ' ' || b == '\r' || b == '\n' || b == '\t' {
 				continue
 			}
-
-			// Parse SSE format
-			if strings.HasPrefix(line, "data: ") {
-				data := strings.TrimPrefix(line, "data: ")
-				
-				// Check for stream end
-				if data == "[DONE]" {
-					break
+			_ = reader.UnreadByte()
+			if b == '{' {
+				var result chatResponse
+				if err := json.NewDecoder(reader).Decode(&result); err != nil {
+					errChan <- errors.Wrap(errors.ErrTypeLLM, "failed to parse response", err)
+					return
 				}
-
-				// Parse JSON
-				var chunk streamResponse
-				if err := json.Unmarshal([]byte(data), &chunk); err != nil {
-					// Skip invalid chunks
-					continue
+				if len(result.Choices) == 0 || result.Choices[0].Message.Content == "" {
+					errChan <- errors.ErrLLMResponse
+					return
 				}
+				select {
+				case contentChan <- result.Choices[0].Message.Content:
+				case <-ctx.Done():
+				}
+				return
+			}
+			break
+		}
 
-				// Extract content from chunk
-				if len(chunk.Choices) > 0 && chunk.Choices[0].Delta.Content != "" {
-					select {
-					case contentChan <- chunk.Choices[0].Delta.Content:
-					case <-ctx.Done():
-						return
-					}
+		scanner := bufio.NewScanner(reader)
+		scanner.Buffer(make([]byte, 4096), 1024*1024)
+		for scanner.Scan() {
+			data, ok := strings.CutPrefix(strings.TrimSpace(scanner.Text()), "data:")
+			if !ok {
+				continue
+			}
+			data = strings.TrimSpace(data)
+			if data == "[DONE]" {
+				return
+			}
+			if data == "" {
+				continue
+			}
+			var chunk streamResponse
+			if err := json.Unmarshal([]byte(data), &chunk); err != nil {
+				errChan <- errors.Wrap(errors.ErrTypeLLM, "invalid streaming response", err)
+				return
+			}
+			if len(chunk.Choices) > 0 && chunk.Choices[0].Delta.Content != "" {
+				select {
+				case contentChan <- chunk.Choices[0].Delta.Content:
+				case <-ctx.Done():
+					return
 				}
 			}
+		}
+		if err := scanner.Err(); err != nil {
+			errChan <- errors.Wrap(errors.ErrTypeLLM, "failed to read stream", err)
 		}
 	}()
 

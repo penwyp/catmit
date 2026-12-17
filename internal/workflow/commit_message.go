@@ -20,9 +20,14 @@ type CommitMessageOptions struct {
 }
 
 func GenerateCommitMessage(ctx context.Context, deps *app.Dependencies, opts CommitMessageOptions) (string, error) {
-	col := deps.GetCollector()
+	scope, err := deps.GetCollector().ForCommit(ctx, true)
+	if err != nil {
+		return "", err
+	}
+	return generateForScope(ctx, deps, scope, opts)
+}
 
-	// Use ComprehensiveDiff to include untracked files.
+func generateForScope(ctx context.Context, deps *app.Dependencies, col *gitinfo.CommitScope, opts CommitMessageOptions) (string, error) {
 	diffText, err := col.ComprehensiveDiff(ctx)
 	if err != nil {
 		if errors.Is(err, gitinfo.ErrNoDiff) {
@@ -58,31 +63,46 @@ func GenerateCommitMessage(ctx context.Context, deps *app.Dependencies, opts Com
 
 	contentChan, errChan := client.GetCommitMessageStream(apiCtx, systemPrompt, userPrompt)
 
+	return readCommitStream(apiCtx, contentChan, errChan)
+}
+
+func readCommitStream(ctx context.Context, contentChan <-chan string, errChan <-chan error) (string, error) {
+	// Providers may close content while a buffered error is still pending.
+	// Never validate or commit a partial response in that case.
 	var fullMessage strings.Builder
-	for {
+	for contentChan != nil || errChan != nil {
 		select {
 		case content, ok := <-contentChan:
 			if !ok {
-				raw := strings.TrimSpace(fullMessage.String())
-				if err := tagging.ValidateConventionalCommit(raw); err != nil {
-					repaired, repairErr := tagging.TryRepairCommitMessage(raw)
-					if repairErr != nil {
-						return "", errors.Wrap(errors.ErrTypeLLM, "LLM output does not match Conventional Commits format; retry or provide a seed message", err)
-					}
-					return repaired, nil
-				}
-				return raw, nil
+				contentChan = nil
+				continue
 			}
 			fullMessage.WriteString(content)
-		case err := <-errChan:
+		case err, ok := <-errChan:
+			if !ok {
+				errChan = nil
+				continue
+			}
 			if err != nil {
-				if errors.Is(err, errors.ErrLLMTimeout) {
+				if errors.Is(err, errors.ErrLLMTimeout) || errors.Is(err, context.DeadlineExceeded) {
 					return "", errors.Wrap(errors.ErrTypeTimeout, "failed to get commit message from LLM", err)
 				}
 				return "", errors.Wrap(errors.ErrTypeLLM, "failed to get commit message from LLM", err)
 			}
-		case <-apiCtx.Done():
-			return "", errors.Wrap(errors.ErrTypeTimeout, "API timeout", apiCtx.Err())
+		case <-ctx.Done():
+			return "", errors.Wrap(errors.ErrTypeTimeout, "API timeout", ctx.Err())
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return "", errors.Wrap(errors.ErrTypeTimeout, "API timeout", err)
+	}
+	raw := strings.TrimSpace(fullMessage.String())
+	if err := tagging.ValidateConventionalCommit(raw); err != nil {
+		repaired, repairErr := tagging.TryRepairCommitMessage(raw)
+		if repairErr != nil {
+			return "", errors.Wrap(errors.ErrTypeLLM, "LLM output does not match Conventional Commits format; retry or provide a seed message", err)
+		}
+		return repaired, nil
+	}
+	return raw, nil
 }

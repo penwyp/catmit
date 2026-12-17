@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/penwyp/catmit/internal/errors"
 	"github.com/penwyp/catmit/internal/git"
 	"github.com/penwyp/catmit/internal/pr"
@@ -144,9 +145,7 @@ func (m *CommitWorkflowModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Handle phase-specific keyboard input
 		switch m.phase {
 		case WorkflowPhaseReview:
-			if cmd := m.updateReview(msg); cmd != nil {
-				return m, cmd
-			}
+			return m, m.updateReview(msg)
 		case WorkflowPhasePRPreview:
 			return m.updatePRPreview(msg)
 		}
@@ -394,7 +393,15 @@ func (m *CommitWorkflowModel) renderContent() string {
 		if m.editing {
 			return m.renderEditingContent()
 		}
-		return m.renderReviewContent()
+		scope := "Staged changes only"
+		if m.stageAll {
+			scope = "All changes, including untracked files"
+		}
+		action := "Commit locally"
+		if m.enablePush {
+			action = "Commit and push"
+		}
+		return m.renderReviewContent() + "\n\n" + action + " · " + scope
 	case WorkflowPhasePRPreview:
 		return m.renderPRPreviewContent()
 	case WorkflowPhaseCommit:
@@ -419,11 +426,8 @@ func (m *CommitWorkflowModel) renderCommitContent() string {
 	// Show commit message preview
 	colors := DefaultColors()
 	titleStyle := lipgloss.NewStyle().Foreground(colors.White).Bold(true)
-	messagePreview := m.message
-	maxWidth := CalculateContentWidth(m.width) - 4
-	if len(messagePreview) > maxWidth {
-		messagePreview = messagePreview[:maxWidth-3] + "..."
-	}
+	subject, _, _ := strings.Cut(m.message, "\n")
+	messagePreview := ansi.Truncate(subject, CalculateContentWidth(m.width)-9, "...")
 	content.WriteString(titleStyle.Render("Message: ") + messagePreview + "\n\n")
 
 	successStyle := lipgloss.NewStyle().Foreground(colors.Green)
@@ -435,6 +439,10 @@ func (m *CommitWorkflowModel) renderCommitContent() string {
 	switch m.commitStage {
 	case CommitStageInit, CommitStageCommitting:
 		status := "Committing changes..."
+		if m.err != nil && !errors.Is(m.err, context.Canceled) {
+			content.WriteString("✗ " + errorStyle.Render(errors.FormatError(m.err)))
+			break
+		}
 		if m.err != nil {
 			status = "Canceling commit..."
 			if m.done {
@@ -456,9 +464,7 @@ func (m *CommitWorkflowModel) renderCommitContent() string {
 			errorText := "Push failed"
 			if m.err != nil {
 				errorText = errors.FormatError(m.err)
-				if len(errorText) > 120 {
-					errorText = errorText[:120] + "..."
-				}
+				errorText = ansi.Truncate(errorText, 120, "...")
 			}
 			content.WriteString("\n✗ " + errorStyle.Render(errorText))
 		}
@@ -488,9 +494,7 @@ func (m *CommitWorkflowModel) renderCommitContent() string {
 			errorText := "Pull request creation failed"
 			if m.err != nil {
 				errorText = errors.FormatError(m.err)
-				if len(errorText) > 120 {
-					errorText = errorText[:120] + "..."
-				}
+				errorText = ansi.Truncate(errorText, 120, "...")
 			}
 			content.WriteString("\n✗ " + errorStyle.Render(errorText))
 		}
@@ -642,7 +646,11 @@ func (m *CommitWorkflowModel) startCommit() tea.Cmd {
 	message := m.message
 	return func() tea.Msg {
 		defer cancel()
-		// Stage all changes if stageAll is enabled
+		if scope, ok := m.collector.(*gitinfo.CommitScope); ok {
+			if err := scope.CheckIndex(ctx); err != nil {
+				return commitDoneMsg{err: err}
+			}
+		}
 		if m.stageAll {
 			if err := m.committer.StageAll(ctx); err != nil {
 				return commitDoneMsg{err: errors.Wrap(errors.ErrTypeGit, "staging failed", err)}

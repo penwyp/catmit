@@ -44,16 +44,19 @@ func (w *Workflow) Run(ctx context.Context) error {
 		return err
 	}
 
-	// Execute appropriate workflow based on flags
+	scope, err := w.deps.GetCollector().ForCommit(ctx, w.config.StageAll)
+	if err != nil {
+		return err
+	}
 	if w.config.DryRun {
-		return w.runDryRun(ctx)
+		return w.runDryRun(ctx, scope)
 	}
 
 	if w.config.AutoConfirm {
-		return w.runAutomatic(ctx)
+		return w.runAutomatic(ctx, scope)
 	}
 
-	return w.runInteractive(ctx)
+	return w.runInteractive(ctx, scope)
 }
 
 // checkGitRepository performs a quick check to see if we're in a git repository
@@ -67,9 +70,9 @@ func (w *Workflow) checkGitRepository(ctx context.Context) error {
 }
 
 // runDryRun executes the dry-run workflow
-func (w *Workflow) runDryRun(ctx context.Context) error {
+func (w *Workflow) runDryRun(ctx context.Context, scope *gitinfo.CommitScope) error {
 	// For dry-run, we want clean output without control characters
-	message, err := w.generateCommitMessage(ctx)
+	message, err := w.generateCommitMessage(ctx, scope)
 	if err != nil {
 		return err
 	}
@@ -79,11 +82,11 @@ func (w *Workflow) runDryRun(ctx context.Context) error {
 }
 
 // runAutomatic executes the automatic commit workflow (-y flag)
-func (w *Workflow) runAutomatic(ctx context.Context) error {
+func (w *Workflow) runAutomatic(ctx context.Context, scope *gitinfo.CommitScope) error {
 	// Show non-streaming progress for automatic mode
 	_, _ = fmt.Fprintln(w.output, output.RenderStatusBar("Generating commit message...", false))
 
-	message, err := w.generateCommitMessage(ctx)
+	message, err := w.generateCommitMessage(ctx, scope)
 	if err != nil {
 		return err
 	}
@@ -96,8 +99,10 @@ func (w *Workflow) runAutomatic(ctx context.Context) error {
 
 	committer := w.deps.GetCommitter()
 
-	// Stage all changes if flagStageAll is true
-	if w.config.StageAll {
+	if err := scope.CheckIndex(ctx); err != nil {
+		return err
+	}
+	if scope.AutoStage() {
 		if err := committer.StageAll(ctx); err != nil {
 			return errors.Wrap(errors.ErrTypeGit, "failed to stage all files", err)
 		}
@@ -124,11 +129,10 @@ func (w *Workflow) runAutomatic(ctx context.Context) error {
 }
 
 // runInteractive executes the interactive TUI workflow
-func (w *Workflow) runInteractive(ctx context.Context) error {
+func (w *Workflow) runInteractive(ctx context.Context, scope *gitinfo.CommitScope) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	col := w.deps.GetCollector()
 	promptBuilder := w.deps.GetPromptBuilder(w.config.Language)
 	client := w.deps.GetClient()
 	committer := w.deps.GetCommitter()
@@ -144,7 +148,7 @@ func (w *Workflow) runInteractive(ctx context.Context) error {
 
 	mainModel := ui.NewCommitWorkflowModel(
 		ctx,
-		col,
+		scope,
 		promptBuilder,
 		client,
 		committer,
@@ -152,7 +156,7 @@ func (w *Workflow) runInteractive(ctx context.Context) error {
 		w.config.Language,
 		time.Duration(w.config.Timeout)*time.Second,
 		w.config.Push,
-		w.config.StageAll,
+		scope.AutoStage(),
 		prConfig,
 	)
 
@@ -220,8 +224,8 @@ func printMRLinks(out io.Writer, committer interface{}) {
 }
 
 // generateCommitMessage generates a commit message using the LLM
-func (w *Workflow) generateCommitMessage(ctx context.Context) (string, error) {
-	return GenerateCommitMessage(ctx, w.deps, CommitMessageOptions{
+func (w *Workflow) generateCommitMessage(ctx context.Context, scope *gitinfo.CommitScope) (string, error) {
+	return generateForScope(ctx, w.deps, scope, CommitMessageOptions{
 		Language: w.config.Language,
 		Timeout:  w.config.Timeout,
 		SeedText: w.config.SeedText,

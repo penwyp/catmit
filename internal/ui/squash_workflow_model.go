@@ -76,9 +76,7 @@ func (m *SquashWorkflowModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		// Handle phase-specific keyboard input
 		if m.phase == WorkflowPhaseReview {
-			if cmd := m.updateReview(msg); cmd != nil {
-				return m, cmd
-			}
+			return m, m.updateReview(msg)
 		}
 
 	case spinner.TickMsg:
