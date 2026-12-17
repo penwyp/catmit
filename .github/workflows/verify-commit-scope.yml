@@ -21,7 +21,8 @@ jobs:
           git config --global user.name 'Catmit Tests'
           gofmt -l pkg/gitinfo/commit_scope.go internal/ui/review_input_test.go internal/workflow/commit_stream_test.go test/e2e/commit_scope_test.go
           go build ./...
+          GOOS=darwin GOARCH=arm64 go build -o /tmp/catmit-darwin .
           go test -count=1 ./...
       - name: Race check for review and cancellation
         if: always()
-        run: go test -race -count=1 ./internal/ui ./internal/workflow ./pkg/gitinfo ./pkg/llm -run 'TestReview|TestReadCommitStream|TestCLIProvider_ContextCancellation|TestCommitWorkflowCtrlC|TestParseGitStatusPorcelain'
+        run: go test -race -count=1 ./internal/ui ./internal/workflow ./pkg/gitinfo ./pkg/llm -run 'TestReview|TestReadCommitStream|TestCLIProvider|TestCommitWorkflowCtrlC|TestParseGitStatusPorcelain'

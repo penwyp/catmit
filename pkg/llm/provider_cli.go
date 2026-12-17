@@ -19,7 +19,8 @@ import (
 // CLIProvider implements LLM API calls via local CLI tools.
 // Supports various AI CLI tools like claude, gemini, qwen, aichat, ollama, etc.
 type CLIProvider struct {
-	toolPath string      // Absolute path to the CLI tool
+	setupErr error
+	toolPath string      // Path to the CLI tool
 	toolName string      // Base name of the tool (claude, gemini, etc.)
 	logger   *zap.Logger // Logger for debugging
 }
@@ -27,95 +28,30 @@ type CLIProvider struct {
 // NewCLIProvider creates a new CLI-based LLM Provider.
 // Reads CATMIT_LLM_CLI_TOOL from environment variable.
 // The tool can be either a binary name (will be searched in PATH) or an absolute path.
-// If the tool is not found or not executable, returns an error.
+// Configuration errors are returned on the first request, like API errors.
 func NewCLIProvider(logger *zap.Logger) *CLIProvider {
+	p := &CLIProvider{logger: logger}
 	cliTool := os.Getenv("CATMIT_LLM_CLI_TOOL")
 	if cliTool == "" {
-		// This shouldn't happen as client.go should check CATMIT_LLM_PROVIDER=cli first
-		// But we handle it defensively
-		panic("CATMIT_LLM_CLI_TOOL environment variable is required when CATMIT_LLM_PROVIDER=cli")
+		p.setupErr = errors.New(errors.ErrTypeConfig, "set CATMIT_LLM_CLI_TOOL when using CATMIT_LLM_PROVIDER=cli")
+		return p
 	}
-
-	if logger != nil {
-		logger.Debug("Initializing CLI Provider",
-			zap.String("cli_tool", cliTool),
-			zap.String("provider", "cli"))
-	}
-
-	var toolPath string
-	var err error
-
-	// Check if it's an absolute path
-	if filepath.IsAbs(cliTool) {
-		toolPath = cliTool
-		if logger != nil {
-			logger.Debug("Using absolute path for CLI tool",
-				zap.String("path", toolPath))
-		}
-		// Verify the file exists and is executable
-		if _, err := os.Stat(toolPath); err != nil {
-			if logger != nil {
-				logger.Error("CLI tool not found at specified path",
-					zap.String("path", toolPath),
-					zap.Error(err))
-			}
-			panic(fmt.Sprintf("CLI tool not found at specified path: %s", toolPath))
-		}
-	} else {
-		// It's a command name, search in PATH
-		if logger != nil {
-			logger.Debug("Searching for CLI tool in PATH",
-				zap.String("tool", cliTool))
-		}
-		toolPath, err = exec.LookPath(cliTool)
-		if err != nil {
-			if logger != nil {
-				logger.Error("CLI tool not found in PATH",
-					zap.String("tool", cliTool),
-					zap.Error(err))
-			}
-			panic(fmt.Sprintf("CLI tool '%s' not found in PATH: %v", cliTool, err))
-		}
-		if logger != nil {
-			logger.Debug("Found CLI tool in PATH",
-				zap.String("tool", cliTool),
-				zap.String("path", toolPath))
-		}
-	}
-
-	// Verify it's executable
-	fileInfo, err := os.Stat(toolPath)
+	// LookPath also checks executability when given an explicit path.
+	path, err := exec.LookPath(cliTool)
 	if err != nil {
-		if logger != nil {
-			logger.Error("Cannot access CLI tool",
-				zap.String("path", toolPath),
-				zap.Error(err))
-		}
-		panic(fmt.Sprintf("Cannot access CLI tool: %v", err))
+		p.setupErr = errors.Wrap(errors.ErrTypeConfig, "check CATMIT_LLM_CLI_TOOL", err)
+		return p
 	}
-	if fileInfo.Mode()&0111 == 0 {
-		if logger != nil {
-			logger.Error("CLI tool is not executable",
-				zap.String("path", toolPath),
-				zap.String("mode", fileInfo.Mode().String()))
-		}
-		panic(fmt.Sprintf("CLI tool is not executable: %s", toolPath))
-	}
-
-	// Extract tool name from path
-	toolName := strings.ToLower(filepath.Base(toolPath))
-	// Remove common suffixes like .exe
-	toolName = strings.TrimSuffix(toolName, ".exe")
-
-	return &CLIProvider{
-		toolPath: toolPath,
-		toolName: toolName,
-		logger:   logger,
-	}
+	p.toolPath = path
+	p.toolName = strings.TrimSuffix(strings.ToLower(filepath.Base(path)), ".exe")
+	return p
 }
 
 // GetCompletion implements the LLMProvider interface for CLI tools.
 func (p *CLIProvider) GetCompletion(ctx context.Context, systemPrompt, userPrompt string) (string, error) {
+	if p.setupErr != nil {
+		return "", p.setupErr
+	}
 	if p.logger != nil {
 		p.logger.Debug("CLI Provider GetCompletion called",
 			zap.String("tool", p.toolName),
@@ -197,6 +133,10 @@ func (p *CLIProvider) GetCompletionStream(ctx context.Context, systemPrompt, use
 	go func() {
 		defer close(contentChan)
 		defer close(errChan)
+		if p.setupErr != nil {
+			errChan <- p.setupErr
+			return
+		}
 
 		// Combine prompts
 		fullPrompt := p.buildFullPrompt(systemPrompt, userPrompt)
@@ -248,6 +188,7 @@ func (p *CLIProvider) GetCompletionStream(ctx context.Context, systemPrompt, use
 		// Read stdout and send to channel
 		scanner := bufio.NewScanner(stdout)
 		lineCount := 0
+		plainText := p.toolName != "claude" && p.toolName != "cursor" && p.toolName != "cursor-agent"
 		scanner.Buffer(make([]byte, 4096), 1024*1024)
 	scan:
 		for scanner.Scan() {
@@ -264,6 +205,11 @@ func (p *CLIProvider) GetCompletionStream(ctx context.Context, systemPrompt, use
 
 			// Process based on tool type
 			cleaned := p.processStreamLine(line)
+			// ScanLines strips newlines. Preserve the subject/body boundary
+			// for text tools, but concatenate JSON deltas without separators.
+			if plainText && lineCount > 1 {
+				cleaned = "\n" + cleaned
+			}
 			if cleaned != "" {
 				select {
 				case contentChan <- cleaned:

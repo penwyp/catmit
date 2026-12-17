@@ -268,6 +268,10 @@ func (p *OpenAICompatibleProvider) GetCompletionStream(ctx context.Context, syst
 					errChan <- errors.ErrLLMResponse
 					return
 				}
+				if reason := result.Choices[0].FinishReason; reason == "length" || reason == "content_filter" {
+					errChan <- errors.New(errors.ErrTypeLLM, "incomplete model response: "+reason)
+					return
+				}
 				select {
 				case contentChan <- result.Choices[0].Message.Content:
 				case <-ctx.Done():
@@ -291,12 +295,26 @@ func (p *OpenAICompatibleProvider) GetCompletionStream(ctx context.Context, syst
 			if data == "" {
 				continue
 			}
-			var chunk streamResponse
+			var chunk struct {
+				streamResponse
+				Error *json.RawMessage `json:"error"`
+			}
 			if err := json.Unmarshal([]byte(data), &chunk); err != nil {
 				errChan <- errors.Wrap(errors.ErrTypeLLM, "invalid streaming response", err)
 				return
 			}
-			if len(chunk.Choices) > 0 && chunk.Choices[0].Delta.Content != "" {
+			if chunk.Error != nil {
+				errChan <- errors.New(errors.ErrTypeLLM, "provider reported an error during streaming")
+				return
+			}
+			if len(chunk.Choices) == 0 {
+				continue
+			}
+			if reason := chunk.Choices[0].FinishReason; reason != nil && (*reason == "length" || *reason == "content_filter") {
+				errChan <- errors.New(errors.ErrTypeLLM, "incomplete model response: "+*reason)
+				return
+			}
+			if chunk.Choices[0].Delta.Content != "" {
 				select {
 				case contentChan <- chunk.Choices[0].Delta.Content:
 				case <-ctx.Done():

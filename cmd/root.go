@@ -23,7 +23,8 @@ func GetVersionString() string {
 }
 
 var rootCmd = &cobra.Command{
-	Use:   "catmit [SEED_TEXT]",
+	Use:   "catmit [SEED_TEXT...]",
+	Args:  cobra.ArbitraryArgs,
 	Short: "Generate AI-powered Git commit messages",
 	Long: `Generate high-quality Git commit messages using AI analysis of your changes.
 

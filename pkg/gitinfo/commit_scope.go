@@ -12,7 +12,8 @@ import (
 // the index. An ignored staged path must never trigger a worktree fallback.
 type CommitScope struct {
 	*Collector
-	index []byte
+	index    []byte
+	worktree []byte
 }
 
 func (c *Collector) readIndexDiff(ctx context.Context) ([]byte, error) {
@@ -39,10 +40,27 @@ func (c *Collector) ForCommit(ctx context.Context, allowStageAll bool) (*CommitS
 	if len(index) == 0 && !allowStageAll {
 		return nil, errors.Wrap(errors.ErrTypeGit, "no staged changes, run git add first or enable --stage-all", ErrNoDiff)
 	}
-	return &CommitScope{Collector: c, index: index}, nil
+	scope := &CommitScope{Collector: c, index: index}
+	if scope.AutoStage() {
+		scope.worktree, err = scope.worktreeStatus(ctx)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return scope, nil
 }
 
 func (s *CommitScope) AutoStage() bool { return len(s.index) == 0 }
+
+// Include individual untracked paths so a file created inside an already
+// untracked directory cannot silently join git add -A during review.
+func (s *CommitScope) worktreeStatus(ctx context.Context) ([]byte, error) {
+	status, err := s.runner.Run(ctx, "git", "status", "--porcelain", "-z", "--untracked-files=all")
+	if err != nil {
+		return nil, errors.Wrap(errors.ErrTypeGit, "failed to inspect working tree", err)
+	}
+	return status, nil
+}
 
 func (s *CommitScope) CheckIndex(ctx context.Context) error {
 	current, err := s.readIndexDiff(ctx)
@@ -51,6 +69,15 @@ func (s *CommitScope) CheckIndex(ctx context.Context) error {
 	}
 	if !bytes.Equal(current, s.index) {
 		return errors.New(errors.ErrTypeGit, "the Git index changed during review, check git status and rerun catmit")
+	}
+	if s.AutoStage() {
+		status, err := s.worktreeStatus(ctx)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(status, s.worktree) {
+			return errors.New(errors.ErrTypeGit, "working tree paths changed during review, check git status and rerun catmit")
+		}
 	}
 	return nil
 }

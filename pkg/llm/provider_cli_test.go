@@ -52,43 +52,19 @@ func TestNewCLIProvider_WithAbsolutePath(t *testing.T) {
 	assert.Equal(t, "echo", provider.toolName)
 }
 
-// TestNewCLIProvider_MissingEnvVar tests panic when env var is not set.
-func TestNewCLIProvider_MissingEnvVar(t *testing.T) {
-	// Save original env
-	originalTool := os.Getenv("CATMIT_LLM_CLI_TOOL")
-	defer func() { _ = os.Setenv("CATMIT_LLM_CLI_TOOL", originalTool) }()
-
-	_ = os.Unsetenv("CATMIT_LLM_CLI_TOOL")
-
-	assert.Panics(t, func() {
-		NewCLIProvider(nil)
-	})
-}
-
-// TestNewCLIProvider_NonExistentBinary tests panic when binary doesn't exist.
-func TestNewCLIProvider_NonExistentBinary(t *testing.T) {
-	// Save original env
-	originalTool := os.Getenv("CATMIT_LLM_CLI_TOOL")
-	defer func() { _ = os.Setenv("CATMIT_LLM_CLI_TOOL", originalTool) }()
-
-	_ = os.Setenv("CATMIT_LLM_CLI_TOOL", "nonexistent_binary_12345")
-
-	assert.Panics(t, func() {
-		NewCLIProvider(nil)
-	})
-}
-
-// TestNewCLIProvider_NonExistentPath tests panic when absolute path doesn't exist.
-func TestNewCLIProvider_NonExistentPath(t *testing.T) {
-	// Save original env
-	originalTool := os.Getenv("CATMIT_LLM_CLI_TOOL")
-	defer func() { _ = os.Setenv("CATMIT_LLM_CLI_TOOL", originalTool) }()
-
-	_ = os.Setenv("CATMIT_LLM_CLI_TOOL", "/nonexistent/path/to/binary")
-
-	assert.Panics(t, func() {
-		NewCLIProvider(nil)
-	})
+func TestCLIProviderConfigurationErrors(t *testing.T) {
+	for _, tool := range []string{"", "nonexistent_binary_12345", filepath.Join(t.TempDir(), "missing")} {
+		t.Run(filepath.Base(tool), func(t *testing.T) {
+			t.Setenv("CATMIT_LLM_CLI_TOOL", tool)
+			p := NewCLIProvider(nil)
+			_, err := p.GetCompletion(context.Background(), "system", "user")
+			require.ErrorContains(t, err, "CATMIT_LLM_CLI_TOOL")
+			content, failures := p.GetCompletionStream(context.Background(), "system", "user")
+			require.ErrorContains(t, <-failures, "CATMIT_LLM_CLI_TOOL")
+			_, open := <-content
+			require.False(t, open)
+		})
+	}
 }
 
 // TestCLIProvider_buildFullPrompt tests prompt building.
@@ -386,6 +362,7 @@ func TestCLIProvider_GetCompletionStream(t *testing.T) {
 done:
 
 	assert.Len(t, lines, 3)
+	assert.Equal(t, "Line 1\nLine 2\nLine 3", strings.Join(lines, ""))
 	for i, line := range lines {
 		assert.True(t, strings.Contains(line, "Line"))
 		assert.True(t, strings.Contains(line, string(rune('1'+i))))

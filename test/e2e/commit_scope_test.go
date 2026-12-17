@@ -108,6 +108,46 @@ func TestCommitScope(t *testing.T) {
 		require.Equal(t, "chore: init", git(dir, "log", "-1", "--pretty=%s"))
 	})
 
+	t.Run("late untracked files and symlinks", func(t *testing.T) {
+		dir := initGitRepo(t)
+		secret := filepath.Join(t.TempDir(), "outside.txt")
+		require.NoError(t, os.WriteFile(secret, []byte("outside-content"), 0600))
+		require.NoError(t, os.Symlink(secret, filepath.Join(dir, "link")))
+		write(dir, "a.txt", "expected-content")
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, err := io.ReadAll(r.Body)
+			if err != nil || strings.Contains(string(body), "outside-content") || !strings.Contains(string(body), "expected-content") {
+				t.Errorf("unexpected link or file content in prompt: %s (%v)", body, err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "late.txt"), []byte("late"), 0644); err != nil {
+				t.Error(err)
+			}
+			_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"feat: add file"}}]}`)
+		}))
+		defer server.Close()
+		out, err := run(dir, server.URL, "-y")
+		require.Error(t, err)
+		require.Contains(t, out, "rerun catmit")
+		require.Empty(t, git(dir, "diff", "--cached"))
+		require.Equal(t, "chore: init", git(dir, "log", "-1", "--pretty=%s"))
+	})
+
+	t.Run("incomplete response never commits", func(t *testing.T) {
+		dir := initGitRepo(t)
+		write(dir, "README.md", "changed")
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, `data: {"choices":[{"delta":{"content":"docs: change readme"}}]}
+
+data: {"error":{"message":"disconnected"}}
+`)
+		}))
+		defer server.Close()
+		out, err := run(dir, server.URL, "-y")
+		require.Error(t, err)
+		require.Contains(t, out, "error during streaming")
+		require.Equal(t, " M README.md", git(dir, "status", "--porcelain"))
+	})
+
 	t.Run("excluded staged file does not expand scope", func(t *testing.T) {
 		dir := initGitRepo(t)
 		write(dir, "go.sum", "ignored")

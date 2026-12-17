@@ -54,8 +54,6 @@ func NewClient(logger *zap.Logger) *Client {
 	case "ollama":
 		provider = NewOllamaProvider()
 	case "cli":
-		// CLI provider requires CATMIT_LLM_CLI_TOOL to be set
-		// NewCLIProvider will panic if the tool is not found or not executable
 		provider = NewCLIProvider(logger)
 	default:
 		// Default to OpenAI-compatible for backward compatibility

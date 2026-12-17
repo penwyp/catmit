@@ -37,6 +37,7 @@ package gitinfo
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -990,7 +991,9 @@ func (c *Collector) processAndFilterFiles(files []string) []string {
 
 	for _, file := range files {
 		if file != "" && !shouldIgnoreFile(file) {
-			result = append(result, sanitizeOutput(file))
+			if sanitizeOutput(file) == file {
+				result = append(result, file)
+			}
 		}
 	}
 
@@ -1012,8 +1015,16 @@ func (c *Collector) UntrackedFileContent(ctx context.Context, path string) (stri
 		return "", errors.New(errors.ErrTypeValidation, fmt.Sprintf("file type not supported: %s", path))
 	}
 
-	// Use head to limit file size (10KB = 10240 bytes, approximately 640 lines of 16 chars each)
-	content, err := c.runner.Run(ctx, "head", "-c", "10240", path)
+	// Git records a symlink itself, not the contents of its target. Never
+	// follow a link into an unrelated file when preparing a model request.
+	if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {
+		return "", errors.Newf(errors.ErrTypeValidation, "not a regular file: %s", path)
+	}
+	// Prefix relative names to keep leading dashes out of head's options.
+	if !filepath.IsLocal(path) {
+		return "", errors.Newf(errors.ErrTypeValidation, "invalid file path: %s", path)
+	}
+	content, err := c.runner.Run(ctx, "head", "-c", "10240", "./"+path)
 	if err != nil {
 		return "", errors.Wrap(errors.ErrTypeGit, fmt.Sprintf("failed to read file %s", path), err)
 	}
