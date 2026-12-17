@@ -1,0 +1,23 @@
+name: Check catmit commit workflow
+on:
+  push:
+    branches: [fix/commit-scope-and-review]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - name: Build and test
+        run: |
+          git config --global user.email 'test@example.invalid'
+          git config --global user.name 'Catmit Tests'
+          go build ./...
+          go test -count=1 ./...
