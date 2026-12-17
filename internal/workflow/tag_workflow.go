@@ -114,13 +114,7 @@ func (w *TagWorkflow) Plan(ctx context.Context) (*ReleasePlan, error) {
 	// Calculation only uses committed HEAD/history. CI may check out detached
 	// HEAD and leave generated files; neither affects the version calculation.
 	if !w.options.Print {
-		worktreeStatus, err := w.manager.WorktreeStatus(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if err := w.validateWorktreeStatus(worktreeStatus); err != nil {
-			return nil, err
-		}
+		var err error
 		branch, err = w.manager.CurrentBranch(ctx)
 		if err != nil {
 			return nil, err
@@ -258,14 +252,6 @@ func (w *TagWorkflow) validateExecutionState(ctx context.Context, plan *ReleaseP
 			head,
 		)
 	}
-
-	worktreeStatus, err := w.manager.WorktreeStatus(ctx)
-	if err != nil {
-		return err
-	}
-	if err := w.validateWorktreeStatus(worktreeStatus); err != nil {
-		return err
-	}
 	return nil
 }
 
@@ -380,20 +366,6 @@ func (w *TagWorkflow) pushTag(ctx context.Context, remote, tagName string) error
 
 func (w *TagWorkflow) remoteOperationContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(ctx, time.Duration(w.options.Timeout)*time.Second)
-}
-
-func (w *TagWorkflow) validateWorktreeStatus(status git.WorktreeStatus) error {
-	if status.HasUnmergedChanges {
-		return errors.New(
-			errors.ErrTypeValidation,
-			"worktree has unresolved merge conflicts; resolve them before tagging",
-		)
-	}
-	if status.HasChanges || status.HasStagedChanges || status.HasUnstagedChanges {
-		return errors.New(errors.ErrTypeValidation,
-			"worktree has uncommitted changes; commit or clean them before tagging (tag never stages files, commits or calls an LLM)")
-	}
-	return nil
 }
 
 func (w *TagWorkflow) checkGitRepository(ctx context.Context) error {

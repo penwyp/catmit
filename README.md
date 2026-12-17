@@ -154,7 +154,7 @@ If a lock has no PID, retry once it is at least five minutes old. Automatic clea
 
 ### Semantic Version Tags
 
-`catmit tag` creates and pushes annotated tags for committed code using only Git. It never calls an LLM, reads project/LLM configuration, stages files, or creates commits. No API key is required; the worktree must be clean when publishing.
+`catmit tag` creates and pushes annotated tags for committed code using only Git. It never calls an LLM, reads project/LLM configuration, stages files, or creates commits. No API key is required. Tags point to HEAD. Staged, unstaged and untracked files are left untouched.
 
 ```bash
 # Default dev prerelease, UTC+8: v1.2.4-dev.1.202611051530

@@ -26,8 +26,9 @@ func newTagCommand() *cobra.Command {
 		Long: `Create and push an annotated semantic version tag for committed code.
 
 All behavior is controlled by command-line flags. No project configuration,
-LLM configuration, API key, staging or automatic commit is used. The worktree
-must be clean when publishing. The current branch is pushed first only when needed.
+LLM configuration, API key, staging or automatic commit is used. The tag targets
+HEAD and leaves staged, unstaged and untracked files untouched. The current
+branch is pushed first only when needed.
 
 --print calculates the next version and writes ONLY that version plus a newline
 to stdout. No confirmation, commit, tag creation or push occurs. Diagnostics

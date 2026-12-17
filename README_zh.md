@@ -376,7 +376,7 @@ $ catmit squash-history
 
 ### 语义化版本标签
 
-`catmit tag` 只给已提交代码创建并推送 annotated tag，全程不调用 LLM，也不读取项目配置文件或 LLM 配置。不需要 API Key；实际打 tag 时工作区必须干净，不会自动暂存或提交。
+`catmit tag` 只给已提交代码创建并推送 annotated tag，全程不调用 LLM，也不读取项目配置文件或 LLM 配置。无需 API Key。标签指向当前 HEAD，已暂存、未暂存和未跟踪的文件均保持原样。
 
 ```bash
 # 默认 dev 预发布，带东八区时间：v1.2.4-dev.1.202611051530

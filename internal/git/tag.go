@@ -16,17 +16,9 @@ type BranchStatus struct {
 	Behind       int
 }
 
-type WorktreeStatus struct {
-	HasChanges         bool
-	HasStagedChanges   bool
-	HasUnstagedChanges bool
-	HasUnmergedChanges bool
-}
-
 type TagManager interface {
 	CurrentBranch(ctx context.Context) (string, error)
 	HeadSHA(ctx context.Context, short bool) (string, error)
-	WorktreeStatus(ctx context.Context) (WorktreeStatus, error)
 	BranchStatus(ctx context.Context, remote, branch string) (BranchStatus, error)
 	PushBranch(ctx context.Context, remote, branch string) error
 	ListRemoteTags(ctx context.Context, remote string) ([]string, error)
@@ -74,14 +66,6 @@ func (m *tagManager) HeadSHA(ctx context.Context, short bool) (string, error) {
 		return "", errors.Wrap(errors.ErrTypeGit, "failed to get HEAD revision", err)
 	}
 	return strings.TrimSpace(output), nil
-}
-
-func (m *tagManager) WorktreeStatus(ctx context.Context) (WorktreeStatus, error) {
-	output, err := m.runner.Run(ctx, "git", "status", "--porcelain")
-	if err != nil {
-		return WorktreeStatus{}, errors.Wrap(errors.ErrTypeGit, "failed to inspect worktree status", err)
-	}
-	return parseWorktreeStatus(output), nil
 }
 
 func (m *tagManager) BranchStatus(ctx context.Context, remote, branch string) (BranchStatus, error) {
@@ -310,57 +294,4 @@ func wrapGitCommandError(ctx context.Context, err error, format string, args ...
 		return errors.Wrap(errors.ErrTypeGit, message, ctxErr)
 	}
 	return errors.Wrap(errors.ErrTypeGit, message, err)
-}
-
-func parseWorktreeStatus(output string) WorktreeStatus {
-	var status WorktreeStatus
-	for _, line := range strings.Split(strings.TrimRight(output, "\n"), "\n") {
-		if len(line) < 2 {
-			continue
-		}
-
-		indexStatus := line[0]
-		worktreeStatus := line[1]
-		if isUnmergedStatus(indexStatus, worktreeStatus) {
-			status.HasChanges = true
-			status.HasUnmergedChanges = true
-			continue
-		}
-		if indexStatus == '?' && worktreeStatus == '?' {
-			status.HasChanges = true
-			status.HasUnstagedChanges = true
-			continue
-		}
-
-		if indexStatus != ' ' && indexStatus != '?' {
-			status.HasChanges = true
-			status.HasStagedChanges = true
-		}
-		if worktreeStatus != ' ' && worktreeStatus != '?' {
-			status.HasChanges = true
-			status.HasUnstagedChanges = true
-		}
-	}
-	return status
-}
-
-func isUnmergedStatus(indexStatus, worktreeStatus byte) bool {
-	switch {
-	case indexStatus == 'U' || worktreeStatus == 'U':
-		return true
-	case indexStatus == 'A' && worktreeStatus == 'A':
-		return true
-	case indexStatus == 'D' && worktreeStatus == 'D':
-		return true
-	case indexStatus == 'D' && worktreeStatus == 'U':
-		return true
-	case indexStatus == 'U' && worktreeStatus == 'D':
-		return true
-	case indexStatus == 'A' && worktreeStatus == 'U':
-		return true
-	case indexStatus == 'U' && worktreeStatus == 'A':
-		return true
-	default:
-		return false
-	}
 }

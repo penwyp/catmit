@@ -26,7 +26,6 @@ type fakeTagManager struct {
 	mu              sync.Mutex
 	branch          string
 	head            string
-	worktreeStatus  git.WorktreeStatus
 	branchStatus    git.BranchStatus
 	remoteTags      []string
 	commitMessages  []string
@@ -70,11 +69,6 @@ func (m *fakeTagManager) CurrentBranch(context.Context) (string, error) {
 func (m *fakeTagManager) HeadSHA(context.Context, bool) (string, error) {
 	m.appendCall("head")
 	return m.head, nil
-}
-
-func (m *fakeTagManager) WorktreeStatus(context.Context) (git.WorktreeStatus, error) {
-	m.appendCall("status")
-	return m.worktreeStatus, nil
 }
 
 func (m *fakeTagManager) StageAll(context.Context) error {
@@ -174,61 +168,6 @@ func TestTagWorkflowPlanRejectsBehindBranch(t *testing.T) {
 	assert.Contains(t, err.Error(), "behind origin/main")
 }
 
-func TestTagWorkflowPlanRejectsUnstagedChanges(t *testing.T) {
-	manager := &fakeTagManager{
-		branch: "main",
-		head:   "abc123",
-		worktreeStatus: git.WorktreeStatus{
-			HasChanges:         true,
-			HasUnstagedChanges: true,
-		},
-		branchStatus: git.BranchStatus{RemoteExists: true},
-	}
-	workflow := newTestTagWorkflow(manager, nil, nil)
-
-	_, err := workflow.Plan(context.Background())
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "uncommitted changes")
-}
-
-func TestTagWorkflowPlanRejectsUnmergedChanges(t *testing.T) {
-	manager := &fakeTagManager{
-		branch: "main",
-		head:   "abc123",
-		worktreeStatus: git.WorktreeStatus{
-			HasChanges:         true,
-			HasUnmergedChanges: true,
-		},
-		branchStatus: git.BranchStatus{RemoteExists: true},
-	}
-	workflow := newTestTagWorkflow(manager, nil, nil)
-
-	_, err := workflow.Plan(context.Background())
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "unresolved merge conflicts")
-}
-
-func TestTagWorkflowPlanRejectsMixedChanges(t *testing.T) {
-	manager := &fakeTagManager{
-		branch: "main",
-		head:   "abc123",
-		worktreeStatus: git.WorktreeStatus{
-			HasChanges:         true,
-			HasStagedChanges:   true,
-			HasUnstagedChanges: true,
-		},
-		branchStatus: git.BranchStatus{RemoteExists: true},
-	}
-	workflow := newTestTagWorkflow(manager, nil, nil)
-
-	_, err := workflow.Plan(context.Background())
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "uncommitted changes")
-}
-
 func TestTagWorkflowExecutePushesBranchThenPinnedTag(t *testing.T) {
 	manager := &fakeTagManager{branch: "main", head: "abc123"}
 	workflow := newTestTagWorkflow(manager, nil, nil)
@@ -306,30 +245,6 @@ func TestTagWorkflowExecuteRejectsChangedHead(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "current HEAD changed")
-	assert.NotContains(t, strings.Join(manager.Calls(), ","), "create-tag")
-}
-
-func TestTagWorkflowExecuteRejectsDirtyWorktreeWhenPlanSkippedCommit(t *testing.T) {
-	manager := &fakeTagManager{
-		branch: "main",
-		head:   "abc123",
-		worktreeStatus: git.WorktreeStatus{
-			HasChanges:         true,
-			HasUnstagedChanges: true,
-		},
-	}
-	workflow := newTestTagWorkflow(manager, nil, nil)
-	plan := &ReleasePlan{
-		Remote:  "origin",
-		Branch:  "main",
-		Head:    "abc123",
-		NextTag: "v1.3.0",
-	}
-
-	err := workflow.Execute(context.Background(), plan)
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "uncommitted changes")
 	assert.NotContains(t, strings.Join(manager.Calls(), ","), "create-tag")
 }
 
