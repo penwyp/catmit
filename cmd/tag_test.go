@@ -53,7 +53,7 @@ func TestTagCommandInvalidFlags(t *testing.T) {
 
 // This runner allows only read-only initial-release planning. Any accidental
 // attempt to stage, commit, push, or invoke a different executable fails.
-type tagCommandRunner struct{ dirty bool }
+type tagCommandRunner struct{}
 
 func (r tagCommandRunner) Run(_ context.Context, name string, args ...string) (string, error) {
 	if name != "git" {
@@ -62,11 +62,6 @@ func (r tagCommandRunner) Run(_ context.Context, name string, args ...string) (s
 	switch strings.Join(args, " ") {
 	case "rev-parse --git-dir":
 		return ".git", nil
-	case "status --porcelain":
-		if r.dirty {
-			return "?? new-file", nil
-		}
-		return "", nil
 	case "rev-parse --abbrev-ref HEAD":
 		return "main", nil
 	case "rev-parse HEAD":
@@ -117,12 +112,6 @@ func TestTagCommandUsesOnlyCLIWithoutLLM(t *testing.T) {
 			}
 		})
 	}
-	testDeps.GitRunnerFunc = func() git.Runner { return tagCommandRunner{dirty: true} }
-	cmd := newTagCommand()
-	cmd.SetOut(&bytes.Buffer{})
-	cmd.SetErr(&bytes.Buffer{})
-	cmd.SetArgs([]string{"--yes"})
-	require.ErrorContains(t, cmd.Execute(), "uncommitted changes")
 }
 
 // Reject every operation except those needed for version calculation.

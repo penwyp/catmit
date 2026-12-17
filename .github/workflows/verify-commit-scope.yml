@@ -23,6 +23,79 @@ jobs:
           go build ./...
           GOOS=darwin GOARCH=arm64 go build -o /tmp/catmit-darwin .
           go test -count=1 ./...
+      - name: Exercise interactive review in a pseudo-terminal
+        run: |
+          go build -o /tmp/catmit-test .
+          python3 - <<'PY'
+          import fcntl, http.server, json, os, pty, select, struct, subprocess, tempfile, termios, threading, time
+          from pathlib import Path
+          
+          class Handler(http.server.BaseHTTPRequestHandler):
+              def do_POST(self):
+                  body = self.rfile.read(int(self.headers['Content-Length']))
+                  assert b'staged-text' in body and b'unselected-text' not in body
+                  self.send_response(200)
+                  self.send_header('Content-Type', 'application/json')
+                  self.end_headers()
+                  self.wfile.write(json.dumps({'choices':[{'message':{'content':'docs: update'}}]}).encode())
+          
+          server = http.server.HTTPServer(('127.0.0.1', 0), Handler)
+          threading.Thread(target=server.serve_forever, daemon=True).start()
+          with tempfile.TemporaryDirectory() as d:
+              def git(*args):
+                  return subprocess.check_output(['git', *args], cwd=d).decode().rstrip()
+              git('init', '-q')
+              path = Path(d, 'doc.md')
+              path.write_text('staged-text')
+              git('add','doc.md')
+              path.write_text('unselected-text')
+              Path(d, 'extra.txt').write_text('unselected-text')
+              master, slave = pty.openpty()
+              fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 40, 115, 0, 0))
+              env = dict(os.environ, CATMIT_LLM_API_KEY='dummy', CATMIT_LLM_API_URL=f'http://127.0.0.1:{server.server_port}', TERM='xterm-256color', COLORFGBG='15;0', NO_COLOR='1')
+              proc = subprocess.Popen(['/tmp/catmit-test', '--push=false'], cwd=d, stdin=slave, stdout=slave, stderr=slave, env=env)
+              os.close(slave)
+              def wait_for(label):
+                  end = time.monotonic()+8
+                  output = b''
+                  while time.monotonic()<end:
+                      if select.select([master],[],[],.15)[0]:
+                          try:
+                              output += os.read(master, 65536)
+                          except OSError:
+                              break
+                          if label.encode() in output:
+                              print('Saw', label)
+                              return
+                  raise AssertionError((label,output[-1200:]))
+              try:
+                  wait_for('Staged changes only')
+                  os.write(master, b'e')
+                  wait_for('Ctrl+S')
+                  os.write(master, b'x')
+                  time.sleep(.15)
+                  os.write(master, b'\x1b')
+                  wait_for('Staged changes only')
+                  os.write(master, b'e')
+                  wait_for('Ctrl+S')
+                  os.write(master, b'y')
+                  time.sleep(.15)
+                  os.write(master, b'\x13')
+                  wait_for('Staged changes only')
+                  os.write(master, b'a')
+                  assert proc.wait(timeout=12)==0
+                  message = git('log','-1','--pretty=%s')
+                  assert message.replace('y','')=='docs: update' and message.count('y')==1, message
+                  assert git('show','HEAD:doc.md')=='staged-text'
+                  assert git('status','--porcelain')==' M doc.md\n?? extra.txt'
+                  print('PTY editing, discard, save, local commit and partial staging passed')
+              finally:
+                  if proc.poll() is None:
+                      proc.kill()
+                      proc.wait()
+                  os.close(master)
+          server.shutdown()
+          PY
       - name: Race check for review and cancellation
         if: always()
         run: go test -race -count=1 ./internal/ui ./internal/workflow ./pkg/gitinfo ./pkg/llm -run 'TestReview|TestReadCommitStream|TestCLIProvider|TestCommitWorkflowCtrlC|TestParseGitStatusPorcelain'

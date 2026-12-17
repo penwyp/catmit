@@ -265,49 +265,7 @@ hosts:
 -  企业支持：将内部 git 主机映射到支持的提供商
 -  需要时可使用 `--pr-provider` 标志覆盖
 
-## 使用方法
-
-### 基本用法
-```bash
-# 交互式模式，带 TUI
-catmit
-
-# 无需确认直接提交
-catmit -y
-
-# 仅预览信息（试运行）
-catmit --dry-run
-
-# 生成中文提交信息
-catmit -l zh
-
-# 设置自定义超时时间（默认：30秒）
-catmit -t 60
-
-# 提供种子文本以获得更好的上下文（通过位置参数）
-catmit "修复用户认证"
-
-# 或使用 --seed 标志（效果相同）
-catmit --seed "修复用户认证"
-```
-
-### 高级用法
-```bash
-# 静默模式（无 TUI，直接输出）
-catmit --dry-run -y
-
-# 组合选项
-catmit -y -l zh -t 60
-
-# 测试你的配置
-catmit --dry-run
-
-# 获取帮助
-catmit --help
-
-# 查看版本
-catmit --version
-```
+## 更多命令
 
 ### 合并提交信息
 
@@ -381,7 +339,7 @@ $ catmit squash-history
 
 ### 语义化版本标签
 
-`catmit tag` 只给已提交代码创建并推送 annotated tag，全程不调用 LLM，也不读取项目配置文件或 LLM 配置。不需要 API Key；实际打 tag 时工作区必须干净，不会自动暂存或提交。
+`catmit tag` 只给已提交代码创建并推送 annotated tag，全程不调用 LLM，也不读取项目配置文件或 LLM 配置。无需 API Key。标签指向当前 HEAD，已暂存、未暂存和未跟踪的文件均保持原样。
 
 ```bash
 # 默认 dev 预发布，带东八区时间：v1.2.4-dev.1.202611051530
