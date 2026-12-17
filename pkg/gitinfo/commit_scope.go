@@ -50,7 +50,7 @@ func (s *CommitScope) CheckIndex(ctx context.Context) error {
 		return err
 	}
 	if !bytes.Equal(current, s.index) {
-		return errors.New(errors.ErrTypeGit, "staged changes changed during review, check git status and rerun catmit")
+		return errors.New(errors.ErrTypeGit, "the Git index changed during review, check git status and rerun catmit")
 	}
 	return nil
 }

@@ -237,10 +237,9 @@ func (m *BaseWorkflowModel) renderEditingContent() string {
 	}
 
 	if strings.TrimSpace(m.textArea.Value()) == "" {
-		content.WriteString("\n" + promptStyle.Render("Enter a message or press Esc to discard changes"))
-	} else {
-		content.WriteString("\n" + hintStyle.Render("[Ctrl+S] Save  [Esc] Cancel"))
+		content.WriteString("\n" + promptStyle.Render("Message cannot be empty"))
 	}
+	content.WriteString("\n" + hintStyle.Render("[Ctrl+S] Save  [Esc] Cancel"))
 
 	return strings.TrimRight(content.String(), "\n")
 }

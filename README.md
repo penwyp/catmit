@@ -41,6 +41,11 @@
 ## Usage
 
 ### Basic Usage
+
+Catmit analyzes and commits **only staged changes** when anything is staged, including partial files selected with `git add -p`. With an empty index, the default is to include all changes, including untracked files. Use `--stage-all=false` to require an explicit selection. If the index changes during review, rerun catmit.
+
+By default a successful commit is pushed to `origin`. Use `--push=false` for a local commit. `--dry-run` uses the same selection rules without staging, committing or pushing. An empty selection exits with status 1 to stop shell `&&` chains.
+
 ```bash
 # Interactive mode with TUI
 catmit
@@ -54,7 +59,7 @@ catmit --dry-run
 # Generate in Chinese
 catmit -l zh
 
-# Set custom timeout (default: 30s)
+# Set custom timeout (default: 20s)
 catmit -t 60
 
 # Provide seed text for better context (via positional argument)
