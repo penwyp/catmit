@@ -314,21 +314,10 @@ func conflictingTag(tags []string, tagName string) string {
 	if err != nil {
 		return ""
 	}
-	candidateParts := strings.Split(candidate.Prerelease, ".")
 	for _, tag := range tags {
 		version, err := tagging.ParseHistoricalTag(tag)
-		if err != nil {
-			continue
-		}
-		if version.Compare(candidate) == 0 {
+		if err == nil && version.ConflictsWith(candidate) {
 			return tag
-		}
-		if candidate.Prerelease != "" && version.Core().Compare(candidate.Core()) == 0 {
-			parts := strings.Split(version.Prerelease, ".")
-			sameCounter := len(candidateParts) >= 2 && len(parts) >= 2 && parts[1] == candidateParts[1]
-			if version.Prerelease == "" || (parts[0] == candidateParts[0] && (sameCounter || version.Compare(candidate) > 0)) {
-				return tag
-			}
 		}
 	}
 	return ""

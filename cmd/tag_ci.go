@@ -30,7 +30,8 @@ func newTagCICommand() *cobra.Command {
   env
     读取 --version-env 指定的变量，非空即使用。
   history
-    根据 Git 历史计算；失败或为空时尝试下一个来源。
+    默认按 Git 历史生成 dev.YYYYMMDD.N，每天从 1 开始。
+    计算失败或为空时尝试下一个来源。
   timestamp
     使用指定时区，格式为 YYYYMMDDHHmmss。
 
@@ -109,7 +110,7 @@ func newTagCICommand() *cobra.Command {
 	flags.StringVar(&options.Version.InitialVersion, "initial", "v0.1.0", "没有版本历史时的初始核心版本")
 	flags.StringVar(&options.Version.Pre, "pre", "", "预发布通道，未指定时使用 dev")
 	flags.BoolVar(&options.Version.Release, "release", false, "生成正式版本，不附加预发布后缀")
-	flags.BoolVar(&options.Version.NoTimestamp, "notimestamp", false, "去掉预发布时间戳，保留递增序号")
+	flags.BoolVar(&options.Version.NoTimestamp, "notimestamp", false, "使用 dev.N，仅适用于尚未发布日期格式 dev 标签的核心版本")
 	flags.BoolVar(&options.Version.LongTimestamp, "long-timestamp", false, "预发布时间戳保留秒和时区标记")
 	flags.StringVar(&options.Version.Timezone, "timezone", "Asia/Shanghai", "历史版本与时间戳来源共用的时区")
 	cmd.InitDefaultHelpFlag()

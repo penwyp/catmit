@@ -162,7 +162,7 @@ If a lock has no PID, retry once it is at least five minutes old. Automatic clea
 `catmit tag` creates and pushes annotated tags for committed code using only Git. It never calls an LLM, reads project/LLM configuration, stages files, or creates commits. No API key is required. Tags point to HEAD. Staged, unstaged and untracked files are left untouched.
 
 ```bash
-# Default dev prerelease, UTC+8: v1.2.4-dev.1.202611051530
+# Default daily dev prerelease in Asia/Shanghai (v1.2.4-dev.20261105.1)
 catmit tag
 
 # Full usage, timezone and increment rules
@@ -203,14 +203,16 @@ catmit tag --remote upstream --yes
 - Use the latest remote stable tag reachable from HEAD as the baseline, preserving its `v` or empty prefix. Without version history, use `--initial` (default `v0.1.0`).
 - `--bump auto` examines all commits since that stable baseline: breaking changes (`!` or `BREAKING CHANGE`) imply minor on 0.x and major from 1.0.0 onward. Use `--release --bump major` to publish 1.0.0 from a 0.x stable baseline. Features (`feat`) imply minor and other changes imply patch. Non-Conventional Commits are allowed when publishing and printing: recognized features/breaking changes still determine the bump, otherwise it silently falls back to patch. Use `--bump patch|minor|major` to override. The initial version is determined by `--initial`.
 - Prereleases retain their core target and increment a counter per version/channel. New features/breaking changes may raise the target; explicit `--bump` can select a different release line.
-- Example: `v1.2.3 → v1.2.4-dev.1.time → v1.2.4-dev.2.time → v1.2.4-rc.1.time → v1.2.4`. Stable promotion can tag the same tested commit. New fixes after the stable release start `v1.2.5-dev.1`.
-- Repeated prereleases of an unreleased commit get new counters. Publishing requires new commits since the stable baseline; `--print` can still calculate the next version, defaulting to a patch bump. Existing tags are never overwritten.
-- Timestamps are dot-separated prerelease identifiers after the counter, so generated versions contain no `+`. They participate in SemVer precedence, but the numeric counter is compared first (`dev.10` follows `dev.9` even if the clock moves backwards). Toggling `--notimestamp` preserves counter ordering. Publishing the same core/channel/counter with a different timestamp is rejected.
+- The default `dev.YYYYMMDD.N` uses one plus the highest remote counter for the same core and date. Each day starts at `1` without zero padding. Other channels count independently across days and default to `alpha.1`, `beta.1`, `rc.1`, etc.
+- For example, `v1.2.4-dev.20261105.9 → v1.2.4-dev.20261105.10 → v1.2.4-dev.20261106.1 → v1.2.4-rc.1 → v1.2.4`. A commit can have multiple prereleases and be promoted directly to stable. Publishing again after a stable release requires new commits.
+- Legacy tags like `dev.24.202611051115` do not count toward the daily sequence. Switching on that day starts at `dev.20261105.1`. Upgrade all publishing clients together because older versions read the date as a counter.
+- `--notimestamp` continues legacy counters, e.g. `dev.25` after the legacy tag above. Once a dated dev tag exists, switching back to `dev.N` is blocked for that core to avoid going backwards. You can choose again on the next core version.
+- Existing tags are never overwritten. Publishing rechecks remote tags and rejects a reused daily counter even if the time suffix differs. Rerun after a conflict to recalculate.
 
 **Timezones and flags:**
 
-- The default timestamp uses `YYYYMMDDHHmm` in `--timezone` (default `Asia/Shanghai`). The same instant is `202611051530` in Shanghai and `202611050730` in UTC. IANA daylight-saving offsets are honored. The timestamp is fixed when the plan is created.
-- `--long-timestamp` includes seconds and the timezone marker, for example `20261105.153000UTC8` or `20261105.073000Z`. Fractional offsets use forms such as `UTC5-30`, `UTC5-45` and `UTC-3-30`. This flag conflicts with `--notimestamp`, `--release` and `--tag`.
+- The plan fixes the date in `--timezone` (default `Asia/Shanghai`) and honors IANA daylight-saving offsets. A later remote dev date for the same core blocks generation. Check your clock and timezone.
+- `--long-timestamp` appends the time to the same daily dev counter, e.g. `dev.20261105.1.153000UTC8`. Other channels include the full date and time, e.g. `rc.1.20261105.073000Z`. Fractional offsets use forms such as `UTC5-30`. This flag conflicts with `--notimestamp`, `--release` and `--tag`.
 - Explicit `--timezone` conflicts with `--notimestamp` and `--release` (stable releases have no timestamps).
 - `--pre`, `--release` and `--tag` are mutually exclusive. `--tag` also conflicts with `--bump`, `--initial`, `--notimestamp` and `--timezone`.
 - Behavior is controlled exclusively by CLI flags. The previous `tag [SEED_TEXT]`, `--seed`, `--lang` and `--stage-all` have been removed; commit your changes first.
@@ -218,7 +220,7 @@ catmit tag --remote upstream --yes
 
 **Pipeline output:** `--print` writes exactly one version and a newline to stdout. Errors and `--debug` diagnostics go to stderr; failures exit nonzero. It never prompts, commits, creates tags or pushes. Detached HEAD and dirty worktrees are allowed; only committed history is considered. Publishing-only new-commit and tag-availability checks are skipped, including stable versions already published from other branches. Remote tags are queried once per calculation; their exact commit IDs are resolved locally when available, fetching only missing objects without creating local tags. Shallow clones must first fetch full history, e.g. `git fetch --unshallow --no-tags origin`. `--print` conflicts with `--dry-run` and otherwise accepts the same version/timezone flags.
 
-Printing neither reserves a version nor advances its counter, so repeated calls can produce the same version, especially within one minute by default or with `--notimestamp`. In auto mode, `--print` tolerates non-Conventional Commits: recognized changes determine the bump, otherwise patch is used silently. Use `--bump` to override. `--print` also calculates the next version when HEAD is already the latest stable release, defaulting to a patch bump; only publishing requires new commits.
+Printing neither reserves a version nor advances its counter, so repeated calls can produce the same version, even hours apart on the same day with unchanged history. In auto mode, `--print` tolerates non-Conventional Commits: recognized changes determine the bump, otherwise patch is used silently. Use `--bump` to override. `--print` also calculates the next version when HEAD is already the latest stable release, defaulting to a patch bump; only publishing requires new commits.
 
 Build catmit on the CI worker with `go build -o /absolute/path/to/catmit .` in its source directory, then run the binary from the business repository. For example:
 

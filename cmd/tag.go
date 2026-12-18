@@ -36,14 +36,12 @@ to stdout. No confirmation, commit, tag creation or push occurs. Diagnostics
 only committed history is considered. Remote history is still fetched, so Git
 read access and full history are required. --print conflicts with --dry-run.
 Printing does not reserve a version or advance the counter: repeated calls can
-produce the same version (for example, within one minute by default).
+produce the same version throughout the day if remote tags are unchanged.
 Publishing-only checks (new commits, local/remote tag availability) are skipped.
 
-Default: a dev prerelease with a counter and an Asia/Shanghai (UTC+8) timestamp,
-for example v1.2.4-dev.1.202611051530. --long-timestamp restores seconds and
-the timezone marker (v1.2.4-dev.1.20261105.153000UTC8). --notimestamp removes only the
-timestamp; the prerelease counter still increments. --release creates a
-plain stable version (v1.2.4), with no prerelease suffix or timestamp.
+Default dev tags use the local date and a daily counter (v1.2.4-dev.20261105.1).
+Other channels use a per-version counter (v1.2.4-rc.1). --release creates a
+plain stable version (v1.2.4).
 
 Increment rules:
   1. Use the latest remote stable tag reachable from HEAD as the baseline;
@@ -57,30 +55,26 @@ Increment rules:
      The initial release uses --initial without inferring a bump.
   3. Continue the existing prerelease target without bumping its core each time.
      New features/breaking changes may raise it; an explicit --bump overrides it.
-  4. Increment the counter separately for each core version and channel:
-     v1.2.4-dev.1 -> v1.2.4-dev.2 -> v1.2.4-rc.1 -> v1.2.4.
+  4. For each core version, dev starts at 1 each day and increments the highest
+     remote counter for that date. Legacy dev.N.timestamp tags do not count
+     toward the daily sequence. Other channels count independently across days.
      --release can promote the same tested commit, without another commit.
-     After v1.2.4, new fixes start v1.2.5-dev.1. No changes since the stable
-     release means no new tag when publishing. --print still calculates the
-     next version (patch by default). Repeated prereleases of an unreleased commit
-     are allowed and receive new counters.
-  5. Timestamps are dot-separated prerelease identifiers, so generated versions
-     contain no + character. Counters take precedence over timestamps; switching
-     --notimestamp on/off preserves counter ordering. Existing tags are never
-     overwritten, including the same counter with a different timestamp.
-     --tag uses an exact name, bypassing automatic naming and timestamps.
+     Publishing requires changes since the stable release. Repeated prereleases
+     of an unreleased commit are allowed. Existing tags are never overwritten.
+  5. --notimestamp uses dev.N and continues legacy counters. Once a dated dev
+     tag exists, keep using dates for that core version to avoid going backwards.
+     A later remote day blocks generation. Check your clock and --timezone.
+     --tag uses an exact name, bypassing automatic naming.
 
 Timezones:
-  --timezone defaults to Asia/Shanghai. UTC gives 202611050730;
-  Asia/Tokyo gives 202611051630 for the same instant. IANA daylight-saving
-  offsets are honored. With --long-timestamp, UTC uses Z and fractional
-  offsets use UTC5-30, UTC-3-30, etc.
-  Explicit --timezone and --notimestamp cannot be combined.
-  --release has no timestamp and cannot be combined with explicit --timezone.
+  --timezone defaults to Asia/Shanghai. IANA daylight-saving offsets are honored.
+  --long-timestamp adds seconds and a zone, e.g. v1.2.4-dev.20261105.1.153000UTC8
+  or v1.2.4-rc.1.20261105.073000Z. UTC uses Z and fractional offsets use UTC5-30.
+  Explicit --timezone conflicts with --notimestamp and --release.
 
 --pre [channel] defaults to dev; --pre=rc is also supported. --pre and --release
 are mutually exclusive. --tag cannot be combined with naming flags.`,
-		Example: `  # Default prerelease, with timestamp in UTC+8
+		Example: `  # Default dev prerelease, daily counter in Asia/Shanghai
   catmit tag
 
   # Preview the next tag (fetches Git refs, but does not commit, tag or push)
@@ -95,8 +89,8 @@ are mutually exclusive. --tag cannot be combined with naming flags.`,
   # Include seconds and the timezone marker
   catmit tag --long-timestamp
 
-  # Release candidate with UTC timestamp
-  catmit tag --pre rc --timezone UTC
+  # Release candidate
+  catmit tag --pre rc
 
   # Stable release, or explicitly choose a minor release
   catmit tag --release
@@ -131,9 +125,9 @@ are mutually exclusive. --tag cannot be combined with naming flags.`,
 	flags.StringVar(&options.Pre, "pre", "", "prerelease channel (default dev); accepts --pre rc or --pre=rc")
 	flags.Lookup("pre").NoOptDefVal = "dev"
 	flags.BoolVar(&options.Release, "release", false, "create a stable release without a suffix or timestamp")
-	flags.BoolVar(&options.NoTimestamp, "notimestamp", false, "omit prerelease timestamp; keep the incrementing counter")
+	flags.BoolVar(&options.NoTimestamp, "notimestamp", false, "use dev.N before the first dated dev tag for this core version")
 	flags.BoolVar(&options.LongTimestamp, "long-timestamp", false, "include seconds and the timezone marker in the prerelease timestamp")
-	flags.StringVar(&options.Timezone, "timezone", "Asia/Shanghai", "timestamp timezone: UTC or an IANA name")
+	flags.StringVar(&options.Timezone, "timezone", "Asia/Shanghai", "date and time zone (UTC or an IANA name)")
 	cmd.MarkFlagsMutuallyExclusive("pre", "release", "tag")
 	cmd.MarkFlagsMutuallyExclusive("timezone", "notimestamp")
 	cmd.MarkFlagsMutuallyExclusive("print", "dry-run")

@@ -61,13 +61,14 @@ func TestTagCIVersionPriority(t *testing.T) {
 	}{
 		{name: "webhook beats supplied env", tag: "v1.2.3", env: "manual", want: "v1.2.3", source: "webhook-tag"},
 		{name: "supplied env skips failed remote", env: "manual-build", want: "manual-build", source: "env", failHistory: true},
-		{name: "history when inputs absent", want: "v0.1.0-dev.1", source: "history", history: true},
+		{name: "history when inputs absent", want: "v0.1.0-dev.20261105.1", source: "history", history: true},
 		{name: "history failure falls through", want: "20261105153000", source: "timestamp", failHistory: true, history: true},
 		{name: "explicit reordered inputs", tag: "v1.2.3", env: "manual", order: "env,webhook-tag,history", want: "manual", source: "env"},
 		{name: "timestamp first skips history", order: "timestamp,history", want: "20261105153000", source: "timestamp"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			options := ciTestOptions()
+			options.Version.NoTimestamp = false
 			if tt.order != "" {
 				options.VersionOrder = tt.order
 			}

@@ -147,7 +147,7 @@ func (w *tagCalculator) nextVersion(history tagHistory, remoteTags []string, bum
 		return tagging.Version{}, errors.Wrap(errors.ErrTypeConfig, "invalid timezone", err)
 	}
 	var timestamp string
-	if !w.options.NoTimestamp {
+	if w.options.LongTimestamp || (channel == "dev" && !w.options.NoTimestamp) {
 		timestamp = tagging.FormatTimestamp(w.now().In(location), w.options.LongTimestamp)
 	}
 	next, err := tagging.NextPrerelease(base, channel, timestamp, remoteTags)

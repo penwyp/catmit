@@ -9,32 +9,27 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestPrereleaseCounterSurvivesTimestampToggle(t *testing.T) {
-	base, err := ParseVersion("1.2.4")
+func TestDailyPrereleaseMigrationAndRollover(t *testing.T) {
+	base, err := ParseVersion("v1.2.4")
 	require.NoError(t, err)
-	now := time.Date(2026, 11, 5, 1, 45, 36, 0, time.FixedZone("UTC8", 8*3600))
-	tags := []string{"v1.2.4-dev.2.20261104.0145", "1.2.4-rc.8", "v2.0.0-dev.99", "invalid"}
-	first, err := NextPrerelease(base, "dev", "", tags)
-	require.NoError(t, err)
-	assert.Equal(t, "1.2.4-dev.3", first.String())
-	tags = append(tags, first.String())
-	second, err := NextPrerelease(base, "dev", FormatTimestamp(now, false), tags)
-	require.NoError(t, err)
-	assert.Equal(t, "1.2.4-dev.4.202611050145", second.String())
-	assert.Positive(t, second.Compare(first))
-	tags = append(tags, second.String())
-	third, err := NextPrerelease(base, "dev", FormatTimestamp(now, false), tags)
-	require.NoError(t, err)
-	assert.Equal(t, "1.2.4-dev.5.202611050145", third.String(), "same-minute calls still have distinct ordered versions")
-	tags = append(tags, third.String())
-	fourth, err := NextPrerelease(base, "dev", "", tags)
-	require.NoError(t, err)
-	assert.Equal(t, "1.2.4-dev.6", fourth.String())
-	assert.Positive(t, fourth.Compare(third))
-
-	rc, err := NextPrerelease(base, "rc", "", tags)
-	require.NoError(t, err)
-	assert.Equal(t, "1.2.4-rc.9", rc.String())
+	tags := []string{"1.2.4-dev.2.20261104.0145", "v1.2.4-dev.24.202611051115", "1.2.4-rc.8.202611051115", "v2.0.0-dev.20261106.99", "invalid"}
+	for _, tt := range []struct{ channel, timestamp, want string }{
+		{"dev", "", "dev.25"},
+		{"dev", "20261105", "dev.20261105.1"},
+		{"dev", "20261105.153000UTC8", "dev.20261105.2.153000UTC8"},
+		{"dev", "20261105", "dev.20261105.3"},
+		{"dev", "20261106", "dev.20261106.1"},
+		{"rc", "", "rc.9"},
+	} {
+		next, err := NextPrerelease(base, tt.channel, tt.timestamp, tags)
+		require.NoError(t, err)
+		require.Equal(t, "v1.2.4-"+tt.want, next.String())
+		tags = append(tags, next.String())
+	}
+	_, err = NextPrerelease(base, "dev", "", tags)
+	require.ErrorContains(t, err, "--notimestamp")
+	_, err = NextPrerelease(base, "dev", "20261105", tags)
+	require.ErrorContains(t, err, "clock")
 }
 
 func TestTimestampZones(t *testing.T) {
@@ -55,7 +50,7 @@ func TestTimestampZones(t *testing.T) {
 			assert.Equal(t, tt.want, stamp)
 			version, err := NextPrerelease(Version{Prefix: "v", Major: 1, Minor: 2, Patch: 3}, "dev", stamp, nil)
 			require.NoError(t, err)
-			assert.Equal(t, "v1.2.3-dev.1."+stamp, version.String())
+			assert.Equal(t, "v1.2.3-dev."+stamp[:8]+".1"+stamp[8:], version.String())
 			assert.Empty(t, version.Build)
 			assert.Regexp(t, `^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`, version.String())
 			parsed, err := ParseVersion(version.String())
@@ -79,14 +74,13 @@ func TestPrereleaseRejectsInvalidChannelAndOverflow(t *testing.T) {
 	}
 }
 
-func TestPrereleaseCounterPrecedesTimestamp(t *testing.T) {
-	base, err := ParseVersion("v1.2.4")
+func TestDailyPrereleaseUsesHighestNumericCounter(t *testing.T) {
+	base := Version{Major: 1}
+	tags := []string{"v1.0.0-dev.20261105.10", "1.0.0-dev.20261105.9", "1.0.0-dev.20261104.99"}
+	next, err := NextPrerelease(base, "dev", "20261105", tags)
 	require.NoError(t, err)
-	previous, err := ParseVersion("v1.2.4-dev.9.20261106.153000UTC8")
-	require.NoError(t, err)
-	now := time.Date(2026, 11, 5, 7, 30, 0, 0, time.UTC)
-	next, err := NextPrerelease(base, "dev", FormatTimestamp(now, false), []string{previous.String()})
-	require.NoError(t, err)
-	assert.Equal(t, "v1.2.4-dev.10.202611050730", next.String())
-	assert.Positive(t, next.Compare(previous), "the counter takes precedence even if the clock moves backwards")
+	assert.Equal(t, "1.0.0-dev.20261105.11", next.String())
+	tags = append(tags, "1.0.0-dev.20261105.18446744073709551615")
+	_, err = NextPrerelease(base, "dev", "20261105", tags)
+	require.ErrorContains(t, err, "overflow")
 }

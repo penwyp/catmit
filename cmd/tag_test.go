@@ -88,10 +88,10 @@ func TestTagCommandUsesOnlyCLIWithoutLLM(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"--dry-run"}, "v0.1.0-dev.1."},
-		{[]string{"--dry-run", "--pre"}, "v0.1.0-dev.1."},
+		{[]string{"--dry-run"}, "v0.1.0-dev."},
+		{[]string{"--dry-run", "--pre"}, "v0.1.0-dev."},
 		{[]string{"--dry-run", "--pre", "rc", "--notimestamp"}, "Next tag: v0.1.0-rc.1\n"},
-		{[]string{"--dry-run", "--pre=beta", "--notimestamp"}, "Next tag: v0.1.0-beta.1\n"},
+		{[]string{"--dry-run", "--pre=beta"}, "Next tag: v0.1.0-beta.1\n"},
 		{[]string{"--dry-run", "--release"}, "Next tag: v0.1.0\n"},
 		{[]string{"--dry-run", "--tag", "1.2.3-rc.1"}, "Next tag: 1.2.3-rc.1\n"},
 	} {
@@ -108,7 +108,7 @@ func TestTagCommandUsesOnlyCLIWithoutLLM(t *testing.T) {
 			require.NoError(t, cmd.Execute())
 			assert.Contains(t, out.String(), tt.want)
 			if len(tt.args) == 1 {
-				assert.Regexp(t, `Next tag: v0\.1\.0-dev\.1\.[0-9]{12}\n`, out.String())
+				assert.Regexp(t, `Next tag: v0\.1\.0-dev\.[0-9]{8}\.1\n`, out.String())
 			}
 		})
 	}
@@ -154,13 +154,13 @@ func TestTagPrintOutputContract(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"--print"}, `^v0\.1\.0-dev\.1\.[0-9]{12}\n$`},
+		{[]string{"--print"}, `^v0\.1\.0-dev\.[0-9]{8}\.1\n$`},
 		{[]string{"--print", "--notimestamp", "--yes"}, `^v0\.1\.0-dev\.1\n$`},
-		{[]string{"--print", "--pre", "rc"}, `^v0\.1\.0-rc\.1\.[0-9]{12}\n$`},
-		{[]string{"--print", "--long-timestamp", "--timezone", "Asia/Kolkata"}, `^v0\.1\.0-dev\.1\.[0-9]{8}\.[0-9]{6}UTC5-30\n$`},
+		{[]string{"--print", "--pre", "rc"}, `^v0\.1\.0-rc\.1\n$`},
+		{[]string{"--print", "--long-timestamp", "--timezone", "Asia/Kolkata"}, `^v0\.1\.0-dev\.[0-9]{8}\.1\.[0-9]{6}UTC5-30\n$`},
 		{[]string{"--print", "--pre", "rc", "--notimestamp"}, `^v0\.1\.0-rc\.1\n$`},
 		{[]string{"--print", "--release"}, `^v0\.1\.0\n$`},
-		{[]string{"--print", "--timezone", "UTC", "--debug"}, `^v0\.1\.0-dev\.1\.[0-9]{12}\n$`},
+		{[]string{"--print", "--timezone", "UTC", "--debug"}, `^v0\.1\.0-dev\.[0-9]{8}\.1\n$`},
 	} {
 		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
 			cmd := newTagCommand()

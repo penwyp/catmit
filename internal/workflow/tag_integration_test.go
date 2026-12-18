@@ -76,7 +76,7 @@ func TestTagWorkflowGitReleaseCycle(t *testing.T) {
 			for i := 0; i < 2; i++ {
 				out.Reset()
 				require.NoError(t, wf.Run(context.Background()))
-				assert.Equal(t, prefix+"1.2.4-dev.1.202611051530\n", out.String())
+				assert.Equal(t, prefix+"1.2.4-dev.20261105.1\n", out.String())
 			}
 			assert.Equal(t, refsBefore, git(clone, "show-ref"))
 			assert.Equal(t, remoteBefore, git(clone, "ls-remote", "origin"))
@@ -100,16 +100,18 @@ func TestTagWorkflowGitReleaseCycle(t *testing.T) {
 				assert.Equal(t, head, git(clone, "rev-parse", "refs/tags/"+want+"^{commit}"))
 				assert.Contains(t, git(clone, "ls-remote", "--tags", "origin", "refs/tags/"+want), "refs/tags/"+want)
 			}
-			publish(prefix + "1.2.4-dev.1.202611051530")
-			wf.options.LongTimestamp = true
-			publish(prefix + "1.2.4-dev.2.20261105.153000UTC8")
-			wf.options.LongTimestamp = false
 			wf.options.NoTimestamp = true
-			publish(prefix + "1.2.4-dev.3")
+			publish(prefix + "1.2.4-dev.1")
 			wf.options.NoTimestamp = false
-			publish(prefix + "1.2.4-dev.4.202611051530")
+			publish(prefix + "1.2.4-dev.20261105.1")
+			wf.options.LongTimestamp = true
+			publish(prefix + "1.2.4-dev.20261105.2.153000UTC8")
+			wf.options.LongTimestamp = false
+			publish(prefix + "1.2.4-dev.20261105.3")
+			wf.now = func() time.Time { return time.Date(2026, 11, 5, 16, 0, 0, 0, time.UTC) }
+			publish(prefix + "1.2.4-dev.20261106.1")
 			wf.options.Pre = "rc"
-			publish(prefix + "1.2.4-rc.1.202611051530")
+			publish(prefix + "1.2.4-rc.1")
 			wf.options.Pre, wf.options.Release = "", true
 			publish(prefix + "1.2.4")
 			_, err := wf.Plan(context.Background())
