@@ -14,6 +14,8 @@ import (
 	"github.com/penwyp/catmit/internal/errors"
 )
 
+const openAICompatibleMaxTokens = 4096
+
 // OpenAICompatibleProvider implements OpenAI-compatible LLM API calls.
 type OpenAICompatibleProvider struct {
 	apiURL     string       // Full API endpoint URL
@@ -63,10 +65,10 @@ func (p *OpenAICompatibleProvider) GetCompletion(ctx context.Context, systemProm
 	// Different APIs may have different requirements for max_tokens
 	// Volcengine Ark doesn't allow both max_tokens and max_completion_tokens
 	reqBody := chatRequest{
-		Model:               p.model,
-		Messages:            messages,
-		MaxTokens:           128,
-		Temperature:         0.7,
+		Model:       p.model,
+		Messages:    messages,
+		MaxTokens:   openAICompatibleMaxTokens,
+		Temperature: 0.7,
 	}
 
 	data, err := json.Marshal(reqBody)
@@ -173,11 +175,11 @@ func (p *OpenAICompatibleProvider) GetCompletionStream(ctx context.Context, syst
 		// Different APIs may have different requirements for max_tokens
 		// Volcengine Ark doesn't allow both max_tokens and max_completion_tokens
 		reqBody := chatRequest{
-			Model:               p.model,
-			Messages:            messages,
-			MaxTokens:           128,
-			Temperature:         0.7,
-			Stream:              true,
+			Model:       p.model,
+			Messages:    messages,
+			MaxTokens:   openAICompatibleMaxTokens,
+			Temperature: 0.7,
+			Stream:      true,
 		}
 
 		data, err := json.Marshal(reqBody)

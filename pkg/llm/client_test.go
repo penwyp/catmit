@@ -141,6 +141,7 @@ func TestClient_GetCommitMessage(t *testing.T) {
 
 				// Verify request contains expected fields
 				assert.Equal(t, "test-model", reqBody["model"])
+				assert.Equal(t, float64(4096), reqBody["max_tokens"])
 				messages, ok := reqBody["messages"].([]interface{})
 				require.True(t, ok)
 				require.Len(t, messages, 2)
