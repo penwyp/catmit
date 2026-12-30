@@ -90,6 +90,14 @@ func readCommitStream(ctx context.Context, contentChan <-chan string, errChan <-
 				return "", errors.Wrap(errors.ErrTypeLLM, "failed to get commit message from LLM", err)
 			}
 		case <-ctx.Done():
+			// Give the cancelled provider a bounded window to flush partial history
+			// before the CLI exits. Never accept its partial message.
+			if errChan != nil {
+				select {
+				case <-errChan: //nolint:errcheck // Cancellation takes precedence over provider errors.
+				case <-time.After(500 * time.Millisecond):
+				}
+			}
 			return "", errors.Wrap(errors.ErrTypeTimeout, "API timeout", ctx.Err())
 		}
 	}

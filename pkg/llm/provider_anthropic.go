@@ -133,7 +133,7 @@ func (p *AnthropicProvider) GetCompletion(ctx context.Context, systemPrompt, use
 	}
 
 	// Send request
-	resp, err := p.httpClient.Do(req)
+	resp, err := doCompletion(p.httpClient, req, data)
 	if err != nil {
 		// If context is cancelled or deadline exceeded, return appropriate error type
 		if ctx.Err() == context.DeadlineExceeded {
@@ -247,7 +247,7 @@ func (p *AnthropicProvider) GetCompletionStream(ctx context.Context, systemPromp
 		}
 
 		// Send request
-		resp, err := p.httpClient.Do(req)
+		resp, err := doCompletion(p.httpClient, req, data)
 		if err != nil {
 			// If context is cancelled or deadline exceeded, return appropriate error type
 			if ctx.Err() == context.DeadlineExceeded {

@@ -574,6 +574,7 @@ func TestE2E_PRCreation_CLINotInstalled(t *testing.T) {
 		"CATMIT_LLM_API_KEY=test-key",
 		"CATMIT_LLM_API_URL=" + llmServer.URL,
 		"PATH=" + minimalPath,
+		"CATMIT_LLM_HISTORY=" + os.Getenv("CATMIT_LLM_HISTORY"),
 		"HOME=" + os.Getenv("HOME"),
 		"USER=" + os.Getenv("USER"),
 	}

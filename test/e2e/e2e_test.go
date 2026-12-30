@@ -17,6 +17,7 @@ import (
 // buildBinary builds the catmit binary for testing
 func buildBinary(t *testing.T) string {
 	tmpDir := t.TempDir()
+	t.Setenv("CATMIT_LLM_HISTORY", filepath.Join(tmpDir, "history.jsonl"))
 	binPath := filepath.Join(tmpDir, "catmit")
 
 	cmd := exec.Command("go", "build", "-o", binPath, "../../main.go")

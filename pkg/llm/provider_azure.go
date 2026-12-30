@@ -95,7 +95,7 @@ func (p *AzureOpenAIProvider) GetCompletion(ctx context.Context, systemPrompt, u
 	}
 
 	// Send request
-	resp, err := p.httpClient.Do(req)
+	resp, err := doCompletion(p.httpClient, req, data)
 	if err != nil {
 		// If context is cancelled or deadline exceeded, return appropriate error type
 		if ctx.Err() == context.DeadlineExceeded {
@@ -214,7 +214,7 @@ func (p *AzureOpenAIProvider) GetCompletionStream(ctx context.Context, systemPro
 		}
 
 		// Send request
-		resp, err := p.httpClient.Do(req)
+		resp, err := doCompletion(p.httpClient, req, data)
 		if err != nil {
 			// If context is cancelled or deadline exceeded, return appropriate error type
 			if ctx.Err() == context.DeadlineExceeded {

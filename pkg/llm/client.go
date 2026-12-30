@@ -135,7 +135,9 @@ func (c *Client) GetCommitMessage(ctx context.Context, systemPrompt, userPrompt 
 	}
 
 	// Delegate actual call to Provider
+	ctx, history := c.beginHistory(ctx, systemPrompt, userPrompt, false)
 	result, err := c.provider.GetCompletion(ctx, systemPrompt, userPrompt)
+	history.finish(ctx, result, err)
 
 	if c.logger != nil {
 		if err != nil {
@@ -218,5 +220,10 @@ func (c *Client) GetCommitMessageStream(ctx context.Context, systemPrompt, userP
 	}
 
 	// Delegate actual call to Provider
-	return c.provider.GetCompletionStream(ctx, systemPrompt, userPrompt)
+	ctx, history := c.beginHistory(ctx, systemPrompt, userPrompt, true)
+	chunks, failures := c.provider.GetCompletionStream(ctx, systemPrompt, userPrompt)
+	if history == nil {
+		return chunks, failures
+	}
+	return history.recordStream(ctx, chunks, failures)
 }

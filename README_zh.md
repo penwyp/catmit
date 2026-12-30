@@ -236,9 +236,21 @@ catmit
 | `CATMIT_LLM_API_URL` | API 端点（OpenAI 兼容为完整 URL，Azure 为基础 URL） |  否 | `https://api.deepseek.com/v1/chat/completions` |
 | `CATMIT_LLM_MODEL` | 模型名称（OpenAI 兼容）或部署名称（Azure） |  否 | `deepseek-chat` |
 | `CATMIT_LLM_CLI_TOOL` | CLI 工具名称或路径（仅 CLI 模式） |  是** | - |
+| `CATMIT_LLM_HISTORY` | 本地 JSONL 路径，设为 `off` 可关闭 | 否 | `~/.local/state/catmit/history.jsonl` |
 
 *仅 API 模式需要  
 **仅 CLI 模式需要
+
+### 模型调用记录
+
+catmit 默认将所有仓库的模型调用追加到同一个文件。设置了绝对路径 `XDG_STATE_HOME` 时，默认文件为 `$XDG_STATE_HOME/catmit/history.jsonl`。用 `CATMIT_LLM_HISTORY` 可以指定其他路径。
+
+每次调用写入两行，通过 `request_id` 配对。同一次命令中的调用共享 `session_id`。查看最近一次调用可以运行 `tail -n 2 ~/.local/state/catmit/history.jsonl`。
+
+- `request` 记录工作目录、模型或 CLI 工具、完整的 system 和 user 消息。HTTP 调用还保留实际发送的 JSON 请求体 `raw_request`。
+- `response` 记录状态、耗时、格式校验和修复前的助手消息，以及客户端读取的 HTTP 响应体或 CLI 标准输出 `raw_response`。流式请求失败时保留已收到的内容。进程被强制终止时可能只留下请求。
+
+文件以 `0600` 权限创建。记录不含请求头和 URL 查询参数，但会明文保存提示词中的代码、diff 和模型输出，可能包含敏感信息。文件持续追加，不自动清理。请放在仓库外。写入失败时 catmit 会向标准错误输出警告并继续执行。
 
 ### 提供商映射配置
 

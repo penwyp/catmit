@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -86,7 +87,7 @@ func (p *CLIProvider) GetCompletion(ctx context.Context, systemPrompt, userPromp
 			zap.String("tool", p.toolName),
 			zap.String("command_string", fmt.Sprintf("%s %s", cmd.Path, strings.Join(cmd.Args[1:], " "))))
 	}
-	output, err := p.executeCommand(cmd, fullPrompt)
+	output, err := p.executeCommand(ctx, cmd, fullPrompt)
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}
@@ -186,7 +187,11 @@ func (p *CLIProvider) GetCompletionStream(ctx context.Context, systemPrompt, use
 		defer stop()
 
 		// Read stdout and send to channel
-		scanner := bufio.NewScanner(stdout)
+		var input io.Reader = stdout
+		if h, _ := ctx.Value(historyKey{}).(*history); h != nil {
+			input = io.TeeReader(stdout, &h.raw)
+		}
+		scanner := bufio.NewScanner(input)
 		lineCount := 0
 		plainText := p.toolName != "claude" && p.toolName != "cursor" && p.toolName != "cursor-agent"
 		scanner.Buffer(make([]byte, 4096), 1024*1024)
@@ -347,7 +352,7 @@ func (p *CLIProvider) needsStdinInput() bool {
 }
 
 // executeCommand runs the command and returns the output.
-func (p *CLIProvider) executeCommand(cmd *exec.Cmd, prompt string) (string, error) {
+func (p *CLIProvider) executeCommand(ctx context.Context, cmd *exec.Cmd, prompt string) (string, error) {
 	// Set up stdin if needed
 	if p.needsStdinInput() {
 		cmd.Stdin = strings.NewReader(prompt)
@@ -361,6 +366,9 @@ func (p *CLIProvider) executeCommand(cmd *exec.Cmd, prompt string) (string, erro
 	// Capture both stdout and stderr
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
+	if h, _ := ctx.Value(historyKey{}).(*history); h != nil {
+		cmd.Stdout = io.MultiWriter(&stdout, &h.raw)
+	}
 	cmd.Stderr = &stderr
 
 	if p.logger != nil {

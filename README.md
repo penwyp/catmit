@@ -605,9 +605,21 @@ catmit
 | `CATMIT_LLM_API_URL` | API endpoint (full URL for OpenAI-compatible, base URL for Azure) |  No | `https://api.deepseek.com/v1/chat/completions` |
 | `CATMIT_LLM_MODEL` | Model name (for OpenAI-compatible) or deployment name (for Azure) |  No | `deepseek-chat` |
 | `CATMIT_LLM_CLI_TOOL` | CLI tool binary name or absolute path (required when `PROVIDER=cli`) |  Yes** | - |
+| `CATMIT_LLM_HISTORY` | Local JSONL path, or `off` to disable | No | `~/.local/state/catmit/history.jsonl` |
 
 \* Required for API providers (OpenAI-compatible, Azure), not needed for CLI provider
 \*\* Required only when `CATMIT_LLM_PROVIDER=cli`
+
+### Model call history
+
+By default, catmit appends calls from all repositories to one file. An absolute `XDG_STATE_HOME` changes the default to `$XDG_STATE_HOME/catmit/history.jsonl`. Set `CATMIT_LLM_HISTORY` to override the path.
+
+Each call writes two lines linked by `request_id`. Calls in the same process share a `session_id`. Run `tail -n 2 ~/.local/state/catmit/history.jsonl` to inspect the latest pair.
+
+- `request` contains the working directory, model or CLI tool, full system and user messages, and the HTTP JSON body in `raw_request` when applicable.
+- `response` contains status, duration, the assistant message before validation or repair, and the HTTP body or CLI stdout read by catmit in `raw_response`. Failed streams retain partial output. A killed process may leave an unmatched request.
+
+The file is created with mode `0600`. Request headers and URL queries are excluded. Prompts, diffs and responses are stored in plaintext and may contain sensitive data. Keep the file outside repositories and manage retention yourself. Write failures print a warning to stderr and the command continues.
 
 ### Provider Mapping Configuration
 

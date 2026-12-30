@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -32,6 +33,7 @@ func TestNewClient(t *testing.T) {
 }
 
 func TestClient_GetCommitMessage(t *testing.T) {
+	t.Setenv("CATMIT_LLM_HISTORY", filepath.Join(t.TempDir(), "history.jsonl"))
 	tests := []struct {
 		name           string
 		systemPrompt   string
@@ -328,6 +330,7 @@ func TestDefaultProviderFromEnv(t *testing.T) {
 }
 
 func TestNewClientWithProvider(t *testing.T) {
+	t.Setenv("CATMIT_LLM_HISTORY", filepath.Join(t.TempDir(), "history.jsonl"))
 	logger := zaptest.NewLogger(t)
 
 	// Create a mock provider
@@ -351,6 +354,7 @@ func TestNewClientWithProvider(t *testing.T) {
 }
 
 func TestGetCommitMessage_LoggerBehavior(t *testing.T) {
+	t.Setenv("CATMIT_LLM_HISTORY", filepath.Join(t.TempDir(), "history.jsonl"))
 	// Test with nil logger
 	client := &Client{
 		provider: &mockLLMProvider{response: "test"},

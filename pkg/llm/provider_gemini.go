@@ -160,7 +160,7 @@ func (p *GeminiProvider) GetCompletion(ctx context.Context, systemPrompt, userPr
 	req.Header.Set("Content-Type", "application/json")
 
 	// Send request
-	resp, err := p.httpClient.Do(req)
+	resp, err := doCompletion(p.httpClient, req, data)
 	if err != nil {
 		// If context is cancelled or deadline exceeded, return appropriate error type
 		if ctx.Err() == context.DeadlineExceeded {
@@ -300,7 +300,7 @@ func (p *GeminiProvider) GetCompletionStream(ctx context.Context, systemPrompt, 
 		req.Header.Set("Accept", "text/event-stream")
 
 		// Send request
-		resp, err := p.httpClient.Do(req)
+		resp, err := doCompletion(p.httpClient, req, data)
 		if err != nil {
 			// If context is cancelled or deadline exceeded, return appropriate error type
 			if ctx.Err() == context.DeadlineExceeded {
